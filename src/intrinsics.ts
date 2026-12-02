@@ -89,9 +89,90 @@ const dateSetUTCHours = uncurryThis(Date.prototype.setUTCHours) as (
   ms: number,
 ) => number;
 
-/** The time value held by the date slot of `value`; throws when it has none. */
-export function slotTime(value: object): number {
-  return dateGetTime(value as Date);
+/**
+ * `isDate(value)`: whether `value` holds the internal Date slot, whatever its prototype and its
+ * `Symbol.toStringTag`, with no throw. It is the `isDate` of the runtime's own `util.types`
+ * (Node 20.16 and later reach it through `process.getBuiltinModule`), read once when the module
+ * loads, and used only if a self-test of it passes (a real Date, a plain object, an object whose
+ * prototype is `Date.prototype` with no slot, a Date under another prototype). `undefined` where
+ * the runtime has no such function: `slotTimeOrUndefined` then falls back to the throwing read.
+ */
+export function slotTesterOf(host: unknown): ((value: unknown) => boolean) | undefined {
+  try {
+    const proc = (host as { process?: { getBuiltinModule?: unknown } }).process;
+    const getBuiltin = proc?.getBuiltinModule;
+    if (typeof getBuiltin !== 'function') return undefined;
+    const util = (uncurryThis(getBuiltin) as (self: unknown, id: string) => unknown)(
+      proc,
+      'node:util',
+    ) as { types?: { isDate?: unknown } };
+    const isDate = util.types?.isDate;
+    if (typeof isDate !== 'function') return undefined;
+    const test = isDate as (value: unknown) => boolean;
+    const swapped = new NativeDate(0);
+    Object.setPrototypeOf(swapped, Object.prototype);
+    const slotless = Object.create(Date.prototype) as object;
+    // A tag says nothing about the slot: a fake that claims to be a Date has none, and a Date that
+    // claims to be something else has one.
+    const fake = { [Symbol.toStringTag]: 'Date' };
+    const disguised = new NativeDate(0);
+    Object.defineProperty(disguised, Symbol.toStringTag, { value: 'Other' });
+    const holds =
+      test(new NativeDate(0)) === true &&
+      test(swapped) === true &&
+      test({}) === false &&
+      test(slotless) === false &&
+      test(fake) === false &&
+      test(disguised) === true &&
+      test(null) === false &&
+      test('2020-01-01') === false;
+    return holds ? test : undefined;
+  } catch {
+    return undefined;
+  }
+}
+const loadTimeSlotTester = slotTesterOf(globalThis);
+
+/**
+ * The time value held by the date slot of `value`, or `undefined` when it has none. `getTime`
+ * throws for every object without the slot, and the throw is the whole cost of asking about a
+ * plain object (millions of asks for a large rule set). Where the runtime can test the slot
+ * without a throw (`slotTesterOf`) a plain object costs one call. Elsewhere the throw is taken
+ * with `Error.stackTraceLimit` at 0 for the one synchronous call (nothing reads the stack, and
+ * nothing else runs before the limit is restored); when the limit cannot be read or set, the
+ * call is plain.
+ */
+export function slotTimeOrUndefined(value: object): number | undefined {
+  if (loadTimeSlotTester !== undefined && !loadTimeSlotTester(value)) return undefined;
+  return slotTimeThrowing(value);
+}
+
+/** `slotTimeOrUndefined` with the throwing read only: the fallback, and what the tests compare. */
+export function slotTimeThrowing(value: object): number | undefined {
+  let saved: unknown;
+  let quiet = false;
+  try {
+    saved = NativeError.stackTraceLimit;
+    if (typeof saved === 'number') {
+      NativeError.stackTraceLimit = 0;
+      quiet = true;
+    }
+  } catch {
+    quiet = false;
+  }
+  try {
+    return dateGetTime(value as Date);
+  } catch {
+    return undefined;
+  } finally {
+    if (quiet) {
+      try {
+        NativeError.stackTraceLimit = saved as number;
+      } catch {
+        // The limit could be set a moment ago: a failure to restore it is not a failure of the read.
+      }
+    }
+  }
 }
 
 /** The ISO string of a time value, or throws `RangeError` outside the representable range. */

@@ -19,7 +19,7 @@ import {
   objectKeys,
   objectPrototype,
   regExpTest,
-  slotTime,
+  slotTimeOrUndefined,
   symbolToStringTag,
   uint8ArrayLength,
   uint8ArrayPrototype,
@@ -236,10 +236,10 @@ export function readList(list: readonly unknown[], path: string): unknown[] | Li
 export function dateTimeOf(value: unknown): number | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   // Throws for a revoked Proxy, which `readReferenceDate` reports as unreadable.
-  const real = getPrototypeOf(value) === datePrototype;
-  const time = dateSlotOf(value);
-  // The slot under another prototype is not a Date here: see `hasDateSlot`.
-  return real ? time : undefined;
+  // The slot under another prototype is not a Date here (see `hasDateSlot`), so the slot is read
+  // only for the one prototype that can make a Date: no throw for every plain object.
+  if (getPrototypeOf(value) !== datePrototype) return undefined;
+  return dateSlotOf(value);
 }
 
 /** The time value held by the internal date slot of `value`, or `undefined` when it has none. */
@@ -247,11 +247,7 @@ function dateSlotOf(value: unknown): number | undefined {
   // No `Object.prototype.toString` here: it reads `Symbol.toStringTag`, which a Proxy or an
   // accessor would see. `getTime` reads the internal slot and nothing else, and throws without it.
   if (typeof value !== 'object' || value === null) return undefined;
-  try {
-    return slotTime(value);
-  } catch {
-    return undefined;
-  }
+  return slotTimeOrUndefined(value);
 }
 
 /**
