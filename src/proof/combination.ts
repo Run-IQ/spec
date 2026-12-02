@@ -319,7 +319,7 @@ function contributorStanding(target: Target, standings: Standings) {
  * the value was taken from: the first greatest or least in contribution order, the first
  * contributor of a `highestPriority`, a `shortCircuit`'s carrier) and
  * `output value does not follow from its contributions` (the value is not the combination of
- * the contributions: a sum in decimal, exact or to 20 significant digits for a `number`, in
+ * the contributions: a sum in decimal, exact (for a `number` too: the exact sum of the shortest writings), in
  * contribution order, then rounded at output; a count of `true`; `all`, `any`; a union keeping
  * the first of equal items; an extreme; the agreeing value of a `highestPriority`; the value a
  * `shortCircuit` imposed; the value of an output no rule reached, or none).

@@ -46,34 +46,40 @@ executable.effectiveFrom; // '2025-01-01': a civil bound stays a civil date
 
 // effectiveUntil is excluded
 isEffectiveAt(rule, new Date('2025-12-31T23:59:59Z')); // true
-isEffectiveAt(rule, new Date('2026-01-01'));           // false
+isEffectiveAt(rule, new Date('2026-01-01')); // false
 
 // Same content under another id, version and window
-const copy = { ...rule, id: 'shipping-fee-2', version: 3, effectiveFrom: '2025-03-01', effectiveUntil: null };
+const copy = {
+  ...rule,
+  id: 'shipping-fee-2',
+  version: 3,
+  effectiveFrom: '2025-03-01',
+  effectiveUntil: null,
+};
 computeRuleFingerprint(copy) === computeRuleFingerprint(rule); // true
-computeRuleChecksum(copy) === computeRuleChecksum(rule);       // false
+computeRuleChecksum(copy) === computeRuleChecksum(rule); // false
 ```
 
 ## Rule definition
 
-| Field | |
-|---|---|
-| `id` | Non-empty string |
-| `version` | Positive integer |
-| `model` | Name of the calculation model |
-| `params` | Required. Any JSON value, `null` included |
-| `condition` | Optional `{ dsl, value }` |
-| `priority` | Finite number |
-| `effectiveFrom`, `effectiveUntil` | Validity window, see below. `effectiveUntil` is optional |
-| `timeZone` | Optional. The time zone of a civil window: an IANA name, `UTC` or `±HH:MM` |
-| `effectiveOn` | Optional pointer to the date the window is checked on (`/$dates/<name>`, `/$item/…`) |
-| `output`, `dominanceGroup`, `sourceRef` | Optional strings. `output` names the output the rule contributes to (`value` when absent) |
-| `dimensions` | Optional. Per dimension, a value (`{ country: 'TG' }`) or `{ ref?, anyOf, except?, match? }` |
-| `forEach` | Optional. Applies the rule once per element of a collection |
-| `ruleSet` | Optional rule set id (`local` when absent) |
-| `tags` | Optional string array |
-| `exceptions` | Optional list of exceptions, see below |
-| `extensions` | Optional object. What a plugin or a pack adds, by name; any JSON values, but a name whose value is `null` is refused (omit it) |
+| Field                                   |                                                                                                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                                    | Non-empty string                                                                                                               |
+| `version`                               | Positive integer                                                                                                               |
+| `model`                                 | Name of the calculation model                                                                                                  |
+| `params`                                | Required. Any JSON value, `null` included                                                                                      |
+| `condition`                             | Optional `{ dsl, value }`                                                                                                      |
+| `priority`                              | Finite number                                                                                                                  |
+| `effectiveFrom`, `effectiveUntil`       | Validity window, see below. `effectiveUntil` is optional                                                                       |
+| `timeZone`                              | Optional. The time zone of a civil window: an IANA name, `UTC` or `±HH:MM`                                                     |
+| `effectiveOn`                           | Optional pointer to the date the window is checked on (`/$dates/<name>`, `/$item/…`)                                           |
+| `output`, `dominanceGroup`, `sourceRef` | Optional strings. `output` names the output the rule contributes to (`value` when absent)                                      |
+| `dimensions`                            | Optional. Per dimension, a value (`{ country: 'TG' }`) or `{ ref?, anyOf, except?, match? }`                                   |
+| `forEach`                               | Optional. Applies the rule once per element of a collection                                                                    |
+| `ruleSet`                               | Optional rule set id (`local` when absent)                                                                                     |
+| `tags`                                  | Optional string array                                                                                                          |
+| `exceptions`                            | Optional list of exceptions, see below                                                                                         |
+| `extensions`                            | Optional object. What a plugin or a pack adds, by name; any JSON values, but a name whose value is `null` is refused (omit it) |
 
 Every other top-level key is refused: `unknown rule field: dominancegroup (did you mean dominanceGroup?)`, whatever its value. A misspelled field would otherwise lose its meaning without a sound, and the checksum, which covers the typo, would not tell. A field the spec does not define goes under `extensions`, which enters the checksum and the fingerprint. An empty `extensions` is the same rule as none, and its checksum. `RESERVED_RULE_FIELDS` lists the names above plus `checksum`, which is ignored.
 
@@ -105,14 +111,26 @@ The types are `number`, `boolean`, `string`, `enum` (with its `values`, ranked i
 A declaration may also carry `unit` (a `number` or `decimal` output: `"XOF"`), `empty: true` (an `all` that no rule reached is then `true` instead of undetermined), `sign` (`nonNegative` or `nonPositive`, a `sum` only), `per` (one value per element of a collection, a pointer such as `/foyers/*/personnes`) or `dimension` (a `string` or `enum` output that sets a dimension for the rules after it); `per` and `dimension` are exclusive. A declaration that cannot be satisfied is refused, never accepted silently.
 
 ```js
-import { compareOutputValues, emptyOutput, normalizeOutputDeclaration, sameDeclaration } from '@run-iq/spec';
+import {
+  compareOutputValues,
+  emptyOutput,
+  normalizeOutputDeclaration,
+  sameDeclaration,
+} from '@run-iq/spec';
 
 const risk = { type: 'enum', combine: 'max', values: ['minimal', 'limited', 'high', 'prohibited'] };
-compareOutputValues('high', 'limited', risk);     // 1
+compareOutputValues('high', 'limited', risk); // 1
 emptyOutput({ type: 'boolean', combine: 'all' }); // { status: 'undetermined' }
-normalizeOutputDeclaration({ type: 'decimal', combine: 'sum', rounding: { increment: '0.01', mode: 'up' } });
+normalizeOutputDeclaration({
+  type: 'decimal',
+  combine: 'sum',
+  rounding: { increment: '0.01', mode: 'up' },
+});
 // { type: 'decimal', combine: 'sum', rounding: { scale: 2, mode: 'up' } }
-sameDeclaration({ type: 'number', combine: 'sum', unit: 'XOF' }, { type: 'number', combine: 'sum', unit: 'EUR' }); // false
+sameDeclaration(
+  { type: 'number', combine: 'sum', unit: 'XOF' },
+  { type: 'number', combine: 'sum', unit: 'EUR' },
+); // false
 ```
 
 `normalizeOutputDeclaration` gives the one written form of a declaration (`empty: false` and `at: 'output'` are dropped; an increment that is a power of ten from 1 to 10^-20 becomes a `scale`); `sameDeclaration` compares by it. `contributionMatchesDeclaration` checks one rule's contribution (a boolean for a `count`), `valueMatchesOutputType` an output's value. `emptyOutput` is the output no contribution reached: `0`, `"0"`, `[]`, `false`, no value for `max`, `min` and `highestPriority`, and an undetermined `all` unless it declares `empty: true`. Each throws `INVALID_RULE` for a declaration `validateOutputDeclaration` refuses. An output's status is one of `OUTPUT_STATUSES` (`determined`, `provisional`, `conflict`, `undetermined`, from the weakest to the strongest); `joinStatus` gives the stronger of two. The JSON schema `@run-iq/spec/schema/output-declaration.schema.json` accepts the same declarations, except that it cannot refuse a lone UTF-16 surrogate in a text.
@@ -123,26 +141,34 @@ A `number` is a binary floating-point value. For an amount, declare `decimal`: i
 import { isCanonicalDecimal, toCanonicalDecimal } from '@run-iq/spec';
 
 toCanonicalDecimal('0012.50'); // '12.5'
-toCanonicalDecimal('-0.0');    // '0'
-toCanonicalDecimal('1e3');     // throws SpecError INVALID_DECIMAL: no exponent
-isCanonicalDecimal('12.50');   // false
+toCanonicalDecimal('-0.0'); // '0'
+toCanonicalDecimal('1e3'); // throws SpecError INVALID_DECIMAL: no exponent
+isCanonicalDecimal('12.50'); // false
 ```
 
 Exact decimal arithmetic is exported, on canonical decimal strings, and nothing is ever converted through a JS number:
 
 ```js
-import { addDecimals, subtractDecimals, multiplyDecimals, divideDecimals, roundDecimal, numberToDecimal, MAX_DECIMAL_DIGITS } from '@run-iq/spec';
+import {
+  addDecimals,
+  subtractDecimals,
+  multiplyDecimals,
+  divideDecimals,
+  roundDecimal,
+  numberToDecimal,
+  MAX_DECIMAL_DIGITS,
+} from '@run-iq/spec';
 
-addDecimals('0.1', '0.2');                                   // '0.3'
-subtractDecimals('-1.5', '-1.5');                            // '0' (never '-0')
-multiplyDecimals('1.5', '-2');                               // '-3'
-divideDecimals('1', '3', { scale: 2, mode: 'halfUp' });      // '0.33' (the rounding is required)
+addDecimals('0.1', '0.2'); // '0.3'
+subtractDecimals('-1.5', '-1.5'); // '0' (never '-0')
+multiplyDecimals('1.5', '-2'); // '-3'
+divideDecimals('1', '3', { scale: 2, mode: 'halfUp' }); // '0.33' (the rounding is required)
 divideDecimals('10', '4', { increment: '0.5', mode: 'floor' }); // '2.5'
-roundDecimal('2.5', { scale: 0, mode: 'halfEven' });         // '2'
-numberToDecimal(1e21);                                       // '1000000000000000000000'
+roundDecimal('2.5', { scale: 0, mode: 'halfEven' }); // '2'
+numberToDecimal(1e21); // '1000000000000000000000'
 ```
 
-Every decimal argument must be a canonical decimal string (`INVALID_DECIMAL`, naming the argument: `argument 2 of addDecimals is not a canonical decimal`); a number argument a finite number (`INVALID_NUMBER`); a rounding is `{ scale, mode }` or `{ increment, mode }` as an output declares it, without `at` (`INVALID_ROUNDING`; `divideDecimals` has no default precision and refuses a missing rounding); a division by `"0"` is `DIVISION_BY_ZERO`. The results are canonical, never `-0`. **Cost and limit:** addition and subtraction are linear in the digits; multiplication and division use exact `BigInt` arithmetic on the scaled integers, so their cost is not linear, and is bounded by `MAX_DECIMAL_DIGITS` (100 000 digits, integer and fraction, without the sign and the point) on every operand and on every result, the unrounded exact product and the integer quotient before the rounding included: past it the call throws `LIMIT_EXCEEDED` naming `MAX_DECIMAL_DIGITS`, never a truncated answer. A division is one exact integer quotient with its remainder and one rounding, so `"1" / "0.00000001"` at scale 2 is `"100000000"`. `roundDecimal` is the rounding the verifier uses, behind a validation. A `number` sum (what `verifyProof` recomputes for a `sum` output of type `number`) is exact: each contribution is read as the decimal of its shortest writing, the decimals are added exactly in contribution order, the output's rounding is applied once, and the result is the nearest `number`, never `-0` (`1e20 + 0.1 - 1e20` is `0.1`); a sum that is not a finite number is `invalid` for that output.
+Every decimal argument must be a canonical decimal string (`INVALID_DECIMAL`, naming the argument: `argument 2 of addDecimals is not a canonical decimal`); a number argument a finite number (`INVALID_NUMBER`); a rounding is `{ scale, mode }` or `{ increment, mode }` as an output declares it, without `at` (`INVALID_ROUNDING`; `divideDecimals` has no default precision and refuses a missing rounding); a division by `"0"` is `DIVISION_BY_ZERO`. The results are canonical, never `-0`. **Cost and limit:** addition and subtraction are linear in the digits, and so is a `number` sum (below): each contribution is expanded to the digits of its shortest writing, at most 309 before the point and 325 after it (`1.79e308`, `5e-324`), so at most 650 digit steps per contribution, which is about 4 microseconds each (100 000 contributions of extreme exponent take about 0.4 s on the CI machine; the count is `arithmeticWork()` in the tests); multiplication and division use exact `BigInt` arithmetic on the scaled integers, so their cost is not linear, and is bounded by `MAX_DECIMAL_DIGITS` (100 000 digits, integer and fraction, without the sign and the point) on every operand and on every result, the unrounded exact product and the integer quotient before the rounding included: past it the call throws `LIMIT_EXCEEDED` naming `MAX_DECIMAL_DIGITS`, never a truncated answer. A division is one exact integer quotient with its remainder and one rounding, so `"1" / "0.00000001"` at scale 2 is `"100000000"`. `roundDecimal` is the rounding the verifier uses, behind a validation. A `number` sum (what `verifyProof` recomputes for a `sum` output of type `number`) is exact: each contribution is read as the decimal of its shortest writing, the decimals are added exactly in contribution order, the output's rounding is applied once, and the result is the nearest `number`, never `-0` (`1e20 + 0.1 - 1e20` is `0.1`); a sum that is not a finite number is `invalid` for that output.
 
 A `number` or `decimal` output (not a `count`) can declare `rounding: { scale or increment, mode, at? }`: `scale` decimal places (0 to 20) or `increment` a step (a canonical decimal string greater than 0 with at most 20 digits before its point and 20 after it: `"0.05"`, `"10"`; on a `decimal` output only, except a power of ten from 1 to 10^-20, which is a scale), `mode` one of `halfUp`, `halfDown`, `halfEven`, `up`, `down`, `ceiling`, `floor`, and `at` either `output` (the combined value, the default) or `contribution` (each contribution, before combining).
 
@@ -150,11 +176,11 @@ A rule reads the outputs computed before it through the reserved variable `$outp
 
 A rule can carry exceptions that apply when the rule itself applies:
 
-| Kind | Effect |
-|---|---|
-| `{ kind: 'inhibit', targets }` | The targeted rules do not apply |
-| `{ kind: 'substitute', targets, params }` | The targeted rules apply with `params` deep-merged into theirs |
-| `{ kind: 'shortCircuit', output, value, reason? }` | The output takes `value`, whatever other rules contribute |
+| Kind                                               | Effect                                                         |
+| -------------------------------------------------- | -------------------------------------------------------------- |
+| `{ kind: 'inhibit', targets }`                     | The targeted rules do not apply                                |
+| `{ kind: 'substitute', targets, params }`          | The targeted rules apply with `params` deep-merged into theirs |
+| `{ kind: 'shortCircuit', output, value, reason? }` | The output takes `value`, whatever other rules contribute      |
 
 `targets` is a selector: `{ ids?, tags?, dimensions?, outputs?, models? }`. Fields combine by AND, the values of one field by OR, and a selector must constrain at least one field. `matchesSelector(rule, targets)` implements it. A rule of the reserved model `@run-iq/exception` (`EXCEPTION_MODEL`) computes nothing: it has a non-empty `exceptions` list and no `output`.
 
@@ -163,7 +189,11 @@ import { EXCEPTION_MODEL, matchesSelector, normalizeRuleDefinition } from '@run-
 
 // `rule` is the shipping-fee rule of the first example
 const waiver = {
-  id: 'free-shipping-members', version: 1, model: EXCEPTION_MODEL, params: {}, priority: 10,
+  id: 'free-shipping-members',
+  version: 1,
+  model: EXCEPTION_MODEL,
+  params: {},
+  priority: 10,
   effectiveFrom: '2025-01-01',
   exceptions: [{ kind: 'inhibit', targets: { ids: ['shipping-fee'] } }],
 };
@@ -195,7 +225,10 @@ A rule is in force on `[effectiveFrom, effectiveUntil)`: `effectiveUntil` is exc
 import { validateRuleDefinition } from '@run-iq/spec';
 
 validateRuleDefinition({
-  id: 'r1', version: 1, model: 'PERCENTAGE', priority: 1,
+  id: 'r1',
+  version: 1,
+  model: 'PERCENTAGE',
+  priority: 1,
   effectiveFrom: '2025-01-01T00:00',
   params: { rates: [0.1, NaN] },
 });
@@ -214,8 +247,14 @@ A proof records one decision without its input: the digest of the input, the rul
 
 ```js
 import {
-  computeInputDigest, computeRuleChecksum, createSigningKeyPair, deriveInputSeed, redactProof,
-  sealProof, signProof, verifyProof,
+  computeInputDigest,
+  computeRuleChecksum,
+  createSigningKeyPair,
+  deriveInputSeed,
+  redactProof,
+  sealProof,
+  signProof,
+  verifyProof,
 } from '@run-iq/spec';
 
 // The secret stays with the producer (32 bytes or more); never put it or the seed in a proof.
@@ -224,38 +263,74 @@ const seed = deriveInputSeed(secret, 'order-42');
 const input = {
   data: { orderTotal: 200 },
   meta: {
-    tenantId: 'shop', dates: { effective: '2025-06-01' }, tags: [], dimensions: {},
-    context: {}, assertions: {},
+    tenantId: 'shop',
+    dates: { effective: '2025-06-01' },
+    tags: [],
+    dimensions: {},
+    context: {},
+    assertions: {},
   },
 };
 
-const proof = sealProof({
-  format: 'run-iq.proof/1',
-  requestId: 'order-42',
-  evaluatedAt: '2025-06-01',
-  sealedAt: '2025-06-01T10:00:00.000Z',
-  inputDigest: computeInputDigest(input, seed),
-  inputSalted: true,
-  timeZone: 'UTC',
-  ruleSets: [{ kind: 'local' }],
-  versions: {
-    engine: '1.0.0-next.1', plugins: {}, dsls: {}, models: { PERCENTAGE: '1.0.0' }, components: [],
+const proof = sealProof(
+  {
+    format: 'run-iq.proof/1',
+    requestId: 'order-42',
+    evaluatedAt: '2025-06-01',
+    sealedAt: '2025-06-01T10:00:00.000Z',
+    inputDigest: computeInputDigest(input, seed),
+    inputSalted: true,
+    timeZone: 'UTC',
+    ruleSets: [{ kind: 'local' }],
+    versions: {
+      engine: '1.0.0-next.1',
+      plugins: {},
+      dsls: {},
+      models: { PERCENTAGE: '1.0.0' },
+      components: [],
+    },
+    strata: [['fee']],
+    rules: [
+      {
+        id: 'shipping-fee',
+        version: 1,
+        checksum: computeRuleChecksum(rule),
+        ruleSet: 'local',
+        priority: 1,
+      },
+    ],
+    outputs: [
+      {
+        name: 'fee',
+        type: 'number',
+        combine: 'sum',
+        status: 'determined',
+        value: 10,
+        contributors: ['shipping-fee'],
+        pending: [],
+      },
+    ],
+    items: [],
+    applied: [
+      {
+        ruleId: 'shipping-fee',
+        version: 1,
+        model: 'PERCENTAGE',
+        output: 'fee',
+        contribution: 10,
+        status: 'determined',
+        stratum: 0,
+      },
+    ],
+    skipped: [],
+    pending: [],
+    exceptions: [],
+    factsRead: [{ path: '/orderTotal' }],
+    missingFacts: [],
+    readsUndeclared: [],
   },
-  strata: [['fee']],
-  rules: [{ id: 'shipping-fee', version: 1, checksum: computeRuleChecksum(rule), ruleSet: 'local', priority: 1 }],
-  outputs: [{
-    name: 'fee', type: 'number', combine: 'sum', status: 'determined', value: 10,
-    contributors: ['shipping-fee'], pending: [],
-  }],
-  items: [],
-  applied: [{
-    ruleId: 'shipping-fee', version: 1, model: 'PERCENTAGE', output: 'fee', contribution: 10,
-    status: 'determined', stratum: 0,
-  }],
-  skipped: [], pending: [], exceptions: [],
-  factsRead: [{ path: '/orderTotal' }],
-  missingFacts: [], readsUndeclared: [],
-}, seed);
+  seed,
+);
 verifyProof(proof);
 // { status: 'consistent', issues: ['unsigned', 'rules not checked: pass rules to compare checksums, priorities and carriers',
 //   'conditions and amounts not checked: verifyProof does not replay the decision'] }
@@ -265,11 +340,11 @@ const signed = signProof(proof, privateKey, 'shop-server');
 const trustedKeys = { 'shop-server': publicKey };
 verifyProof(signed, { trustedKeys, rules: [rule] });
 // { status: 'authentic', issues: ['conditions and amounts not checked: verifyProof does not replay the decision'] }
-verifyProof(signed, { trustedKeys, rules: [] });     // { status: 'invalid', issues: ['rule missing: shipping-fee@1'] }
+verifyProof(signed, { trustedKeys, rules: [] }); // { status: 'invalid', issues: ['rule missing: shipping-fee@1'] }
 
 // Hide the facts read: the digest, and so the signature, still hold.
 const shared = redactProof(signed, (section) => section === 'factsRead');
-shared.factsRead;                                    // [{ redacted: '<the hash of its leaf>' }]
+shared.factsRead; // [{ redacted: '<the hash of its leaf>' }]
 verifyProof(shared, { trustedKeys });
 // { status: 'authentic-redacted', issues: ['redacted entries: 1', 'rules not checked: …', 'conditions and amounts not checked: …'], redacted: 1, lifted: [] }
 
@@ -294,9 +369,11 @@ A reviewer who checked the proof cosigns its digest with a key of their own, apa
 import { createAttestation, verifyAttestation } from '@run-iq/spec';
 
 const reviewer = createSigningKeyPair();
-const cosignature = createAttestation(signed.digest, reviewer.privateKey, 'auditor-7', { role: 'human-review' });
+const cosignature = createAttestation(signed.digest, reviewer.privateKey, 'auditor-7', {
+  role: 'human-review',
+});
 verifyAttestation(cosignature, signed.digest, { 'auditor-7': reviewer.publicKey }); // { status: 'authentic', issues: [] }
-verifyAttestation(cosignature, signed.digest, {});  // { status: 'consistent', issues: ['untrusted key'] }
+verifyAttestation(cosignature, signed.digest, {}); // { status: 'consistent', issues: ['untrusted key'] }
 ```
 
 Use opaque identifiers. The header of a proof is never redacted, so `requestId` is shown to everyone who sees the proof. A subject names the element it is about (`/orders/@a7`), and a disclosure shows the keys next to a disclosed fact: keys such as names or tax numbers stay visible until their entries are redacted. Prefer ids (`order-42`, `a7`) to personal data in request ids, element keys and identity keys.

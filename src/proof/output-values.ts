@@ -211,7 +211,9 @@ function hasForm(value: JsonValue, declaration: OutputDeclaration): boolean {
 
 /**
  * The output value on the step of its rounding. A `number` sum rounded at each contribution is
- * left to the combination check: in 20 significant digits, its sum may leave the step.
+ * left to the combination check: the contributions are on the step and their exact sum is too,
+ * but the number nearest to it may not be (a sum of multiples of 3 past 2^53 is no multiple of 3),
+ * so the value is held to the exact sum of the contributions, not to the step.
  */
 function valueOnStep(value: JsonValue, declaration: OutputDeclaration): boolean {
   const { type, combine, rounding } = declaration;

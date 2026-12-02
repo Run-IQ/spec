@@ -10,6 +10,7 @@ import {
   multiplyDecimals,
   SpecError,
 } from '../../src/index.js';
+import { arithmeticWork, sumNumbers } from '../../src/proof/arithmetic.js';
 
 const digits = (length: number, seed: number): string => {
   let text = String(1 + (seed % 9));
@@ -52,5 +53,18 @@ describe('the exact decimal functions at scale', () => {
     const a = digits(50_000, 11);
     const b = digits(50_000, 13);
     expect(multiplyDecimals(a, b)).toBe((BigInt(a) * BigInt(b)).toString());
+  }, 60_000);
+
+  it('sums 100 000 contributions of extreme exponent: 650 digit steps each at most, within 10 s', () => {
+    const values = Array.from({ length: 25_000 }, () => [
+      1.79e308, 5e-324, -1.79e308, -5e-324,
+    ]).flat();
+    const before = arithmeticWork().digits;
+    const start = performance.now();
+    expect(sumNumbers(values, undefined)).toBe(0);
+    const elapsed = performance.now() - start;
+    // The counter is the bound (lesson 15); the clock only catches a slow constant.
+    expect(arithmeticWork().digits - before).toBe(25_000 * 2 * (309 + 325));
+    expect(elapsed).toBeLessThan(10_000);
   }, 60_000);
 });

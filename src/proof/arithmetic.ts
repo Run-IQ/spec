@@ -1,5 +1,4 @@
 import {
-  MAX_DECIMAL_DIGITS,
   MAX_ROUNDING_SCALE,
   boundedResult,
   decimalOfNumber,
@@ -38,10 +37,11 @@ import {
 } from '../intrinsics.js';
 
 // Internal to `@run-iq/spec`: the arithmetic `verifyProof` redoes to check that a combined value
-// follows from its contributions, as the engine computes it (`@run-iq/core`'s
-// `decimalArithmetic`): exact decimal sums, `number` sums in decimal to 20 significant digits
-// (ties away from zero), and the seven rounding modes. Every function is linear in the digits
-// of its operands: no division or product ever runs on a number as long as a value.
+// follows from its contributions, as the engine computes it (`@run-iq/core`): exact decimal sums
+// (a `number` sum too: the exact sum of the shortest writings, rounded once), and the seven
+// rounding modes. Every function is linear in the digits of its operands (a `number` sum costs at
+// most 650 digit steps per contribution, counted by `arithmeticWork`): no division or product ever
+// runs on a number as long as a value.
 
 /** The rounding of a valid, normal declaration: `scale` places, or a multiple of `increment`. */
 export interface Rounding {
@@ -150,9 +150,13 @@ function compareToHalf(digits: string): -1 | 0 | 1 {
  * `ceiling` and `floor` toward +∞ and −∞).
  */
 export function roundExact(value: string, rounding: Rounding): string {
-  const step = rounding.increment ?? '1';
-  const places =
-    rounding.increment === undefined ? (rounding.scale ?? 0) : partsOf(step).fraction.length;
+  // Own fields only: a rounding that omits `increment` or `scale` must not inherit one from a
+  // polluted `Object.prototype`.
+  const increment = own(rounding, 'increment') as string | undefined;
+  const scale = own(rounding, 'scale') as number | undefined;
+  const mode = own(rounding, 'mode') as RoundingMode;
+  const step = increment ?? '1';
+  const places = increment === undefined ? (scale ?? 0) : partsOf(step).fraction.length;
   const unit = NativeBigInt(stringReplace(step, '.', ''));
   const { negative, integer, fraction } = partsOf(value);
   // The value in units of 10^-places, and what lies below one unit.
@@ -175,7 +179,7 @@ export function roundExact(value: string, rounding: Rounding): string {
         : twice === unit - 1n
           ? compareToHalf(below)
           : -1;
-  const away = awayFromZero(rounding.mode, negative, half, odd);
+  const away = awayFromZero(mode, negative, half, odd);
   return placed(negative, adjust(scaled, away ? unit - rest : -rest), places);
 }
 
@@ -231,14 +235,18 @@ export function sumDecimals(values: readonly string[]): string {
     const { negative, integer, fraction } = list131[idx131] as (typeof list131)[number];
     const sign = negative ? -1 : 1;
     work.digits += integer.length + fraction.length;
-    const add = (digit: string | undefined, position: number): void => {
-      const limb = mathFloor(position / LIMB);
+    // One number per limb: seven digits at a time, from the point outward.
+    for (let end = integer.length, limb = 0; end > 0; end -= LIMB, limb++) {
       const index = limb - lowest;
       limbs[index] =
-        (limbs[index] ?? 0) + sign * NativeNumber(digit) * 10 ** (position - limb * LIMB);
-    };
-    for (let i = 0; i < integer.length; i++) add(integer[i], integer.length - 1 - i);
-    for (let i = 0; i < fraction.length; i++) add(fraction[i], -1 - i);
+        (limbs[index] ?? 0) +
+        sign * NativeNumber(stringSlice(integer, mathMax(0, end - LIMB), end));
+    }
+    for (let start = 0, limb = -1; start < fraction.length; start += LIMB, limb--) {
+      const index = limb - lowest;
+      const chunk = stringPadEnd(stringSlice(fraction, start, start + LIMB), LIMB, '0');
+      limbs[index] = (limbs[index] ?? 0) + sign * NativeNumber(chunk);
+    }
   }
   let negative = !normalize(limbs);
   if (negative) {
@@ -411,37 +419,25 @@ export function divideDecimals(a: string, b: string, rounding: Rounding): string
   if (b === '0') throw newSpecError('DIVISION_BY_ZERO', 'argument 2 of divideDecimals is zero');
   const left = integerOf(a);
   const right = integerOf(b);
+  // Own fields only, as in `roundExact`.
+  const increment = own(step, 'increment') as string | undefined;
+  const scale = own(step, 'scale') as number | undefined;
+  const mode = own(step, 'mode') as RoundingMode;
   // The step is unit / 10^k: a / b rounded to a multiple of it is (a / (b * step)) rounded.
-  const unit =
-    step.increment === undefined ? 1n : NativeBigInt(stringReplace(step.increment, '.', ''));
-  const k =
-    step.increment === undefined ? (step.scale ?? 0) : partsOf(step.increment).fraction.length;
-  const numeratorDigits = bigIntToString(left.digits).length + right.places + k;
-  const denominatorDigits = bigIntToString(right.digits * unit).length + left.places;
-  // The quotient has about numeratorDigits - denominatorDigits digits: refuse before computing.
-  if (numeratorDigits - denominatorDigits > MAX_DECIMAL_DIGITS + 1) {
-    throw newSpecError(
-      'LIMIT_EXCEEDED',
-      `the result of divideDecimals has more than ${MAX_DECIMAL_DIGITS} digits (MAX_DECIMAL_DIGITS)`,
-    );
-  }
+  const unit = increment === undefined ? 1n : NativeBigInt(stringReplace(increment, '.', ''));
+  const k = increment === undefined ? (scale ?? 0) : partsOf(increment).fraction.length;
+  // Both operands, the step and the scale are bounded, so the integers below are of a bounded
+  // size: the result is bounded after the division (`boundedResult`), by its digits.
   const numerator = left.digits * 10n ** NativeBigInt(right.places + k);
   const denominator = right.digits * unit * 10n ** NativeBigInt(left.places);
   const quotient = numerator / denominator;
   const rest = numerator % denominator;
-  // The integer quotient, before the rounding, is bounded too.
-  if (bigIntToString(quotient).length > MAX_DECIMAL_DIGITS) {
-    throw newSpecError(
-      'LIMIT_EXCEEDED',
-      `the quotient of divideDecimals has more than ${MAX_DECIMAL_DIGITS} digits (MAX_DECIMAL_DIGITS)`,
-    );
-  }
   const negative = left.negative !== right.negative;
   let count = quotient;
   if (rest !== 0n) {
     const twice = 2n * rest;
     const half: -1 | 0 | 1 = twice < denominator ? -1 : twice === denominator ? 0 : 1;
-    if (awayFromZero(step.mode, negative, half, quotient % 2n === 1n)) count += 1n;
+    if (awayFromZero(mode, negative, half, quotient % 2n === 1n)) count += 1n;
   }
   const text = placed(negative && count !== 0n, bigIntToString(count * unit), k);
   return boundedResult(text, 'divideDecimals');
