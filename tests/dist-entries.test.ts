@@ -51,6 +51,7 @@ type Entry = {
   isCanonicalDecimal: (text: string) => boolean;
   numberToDecimal: (n: number) => string;
   addDecimals: (a: string, b: string) => string;
+  sumNumbers: (values: readonly number[], rounding?: unknown) => number;
   MAX_DECIMAL_DIGITS: number;
   PROOF_FORMATS: readonly string[];
   ERROR_CAUSES: readonly string[];
@@ -288,6 +289,7 @@ describe('built entries: one SpecError identity', () => {
       expect(entry.toCanonicalDecimal('0012.50')).toBe('12.5');
       expect(entry.numberToDecimal(1e21)).toBe('1000000000000000000000');
       expect(entry.addDecimals('0.1', '0.2')).toBe('0.3');
+      expect(entry.sumNumbers([1e20, 0.1, -1e20])).toBe(0.1);
       expect(entry.MAX_DECIMAL_DIGITS).toBe(100_000);
       expect(() => entry.toCanonicalDecimal('1e3')).toThrow(
         expect.objectContaining({ code: 'INVALID_DECIMAL' }),

@@ -9,9 +9,10 @@ import {
   MAX_DECIMAL_DIGITS,
   roundDecimal,
   SpecError,
+  sumNumbers,
   subtractDecimals,
 } from '../src/index.js';
-import { arithmeticWork, sumNumbers } from '../src/proof/arithmetic.js';
+import { arithmeticWork } from '../src/proof/arithmetic.js';
 
 function thrown(call: () => unknown): SpecError {
   try {

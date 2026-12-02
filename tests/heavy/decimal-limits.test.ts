@@ -9,8 +9,9 @@ import {
   MAX_DECIMAL_DIGITS,
   multiplyDecimals,
   SpecError,
+  sumNumbers,
 } from '../../src/index.js';
-import { arithmeticWork, sumNumbers } from '../../src/proof/arithmetic.js';
+import { arithmeticWork } from '../../src/proof/arithmetic.js';
 
 const digits = (length: number, seed: number): string => {
   let text = String(1 + (seed % 9));

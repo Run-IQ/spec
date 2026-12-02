@@ -13,10 +13,11 @@ import {
   numberToDecimal,
   roundDecimal,
   SpecError,
+  sumNumbers,
   subtractDecimals,
 } from '../src/index.js';
 import * as canonicalEntry from '../src/canonical-entry.js';
-import { roundExact, sumNumbers } from '../src/proof/arithmetic.js';
+import { roundExact } from '../src/proof/arithmetic.js';
 import { outputProof, problems } from './proof-builders.js';
 import type { OutputPart } from './proof-builders.js';
 

@@ -7,8 +7,8 @@ import {
   requireDecimal,
   toCanonicalDecimal,
 } from '../decision/decimal.js';
-import { newSpecError, quoteText } from '../errors.js';
-import { isPlainObject, own } from '../values.js';
+import { isOwnError, newSpecError, quoteText, unreadableMessage } from '../errors.js';
+import { isPlainObject, own, readList } from '../values.js';
 import type { RoundingMode } from '../decision/rounding.js';
 import {
   NativeBigInt,
@@ -16,6 +16,7 @@ import {
   NativeNumber,
   NativeString,
   append,
+  arrayIsArray,
   arrayJoin,
   arrayMap,
   arraySome,
@@ -281,14 +282,11 @@ function normalize(limbs: Float64Array): boolean {
   return carry >= 0;
 }
 
-/**
- * The sum of numbers in order, exact: each number is read as the decimal of its shortest writing
- * (`numberToDecimal`), the decimals are added exactly (`sumDecimals`), the output's rounding, if
- * any, is applied once to that sum, and the result is the number nearest to it, never `-0`.
- * `0.1 + 0.2` is `0.3`, `1e20 + 0.1 - 1e20` is `0.1`. Throws `SpecError` (`INVALID_NUMBER`) for
- * a value that is not a finite number and for a sum that is not (it overflows).
- */
-export function sumNumbers(values: readonly number[], rounding: Rounding | undefined): number {
+/** The exact sum used by `verifyProof`, after its proof reader has checked the contributions. */
+export function sumNumbersInternal(
+  values: readonly number[],
+  rounding: Rounding | undefined,
+): number {
   const texts: string[] = [];
   for (let i = 0; i < values.length; i++) {
     append(texts, decimalOfNumber(values[i], 'sumNumbers', i + 1));
@@ -299,6 +297,36 @@ export function sumNumbers(values: readonly number[], rounding: Rounding | undef
     throw newSpecError('INVALID_NUMBER', 'the sum of the numbers is not a finite number');
   }
   return sum === 0 ? 0 : sum;
+}
+
+/**
+ * Sums a dense array of finite numbers in order, exactly from each number's shortest decimal
+ * writing. An optional valid rounding is applied once to the exact sum; the nearest finite number
+ * is returned, never `-0`. Throws `SpecError` `INVALID_NUMBER` for a non-array, a hole, accessor or
+ * non-finite/non-number item, and for an overflowing sum. Throws `INVALID_ROUNDING` for an invalid
+ * second argument. The cost is linear in the digits of the numbers, at most 650 digit steps per
+ * contribution, plus the cost of validating the list and rounding.
+ */
+export function sumNumbers(values: readonly number[], rounding?: Rounding): number {
+  const listPath = 'argument 1 of sumNumbers';
+  let list: unknown[] | undefined;
+  try {
+    if (!arrayIsArray(values)) {
+      throw newSpecError('INVALID_NUMBER', `${listPath} must be an array of finite numbers`);
+    }
+    const read = readList(values, listPath);
+    if (!arrayIsArray(read)) throw newSpecError('INVALID_NUMBER', read.message);
+    list = read;
+  } catch (error) {
+    if (isOwnError(error)) throw error;
+    throw newSpecError('INVALID_NUMBER', unreadableMessage(listPath, error));
+  }
+  for (let i = 0; i < list.length; i++) {
+    decimalOfNumber(list[i], 'sumNumbers', i + 1);
+  }
+  const validRounding =
+    rounding === undefined ? undefined : requireRounding(rounding, 'sumNumbers', 2);
+  return sumNumbersInternal(list as number[], validRounding);
 }
 
 // The exact decimal functions of the public API. Every argument is checked first (a canonical

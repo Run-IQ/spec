@@ -477,7 +477,7 @@ describe('every exported function: hostile arguments give an own SpecError or a 
   }
 
   it('covers every exported function', () => {
-    expect(functions.size).toBe(83);
+    expect(functions.size).toBe(84);
   });
 
   it.each([...functions.keys()])('%s', (name) => {

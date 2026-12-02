@@ -99,6 +99,7 @@ export {
   divideDecimals,
   multiplyDecimals,
   roundDecimal,
+  sumNumbers,
   subtractDecimals,
 } from './proof/arithmetic.js';
 export { PROOF_FORMAT, PROOF_SECTIONS } from './proof/types.js';

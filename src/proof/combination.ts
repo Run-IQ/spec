@@ -6,7 +6,7 @@ import { matchesValue } from '../decision/output.js';
 import type { OutputDeclaration } from '../decision/output.js';
 import type { OutputStatus } from '../decision/status.js';
 import { ownCopy } from '../values.js';
-import { roundExact, roundNumber, sumDecimals, sumNumbers } from './arithmetic.js';
+import { roundExact, roundNumber, sumDecimals, sumNumbersInternal } from './arithmetic.js';
 import type { Rounding } from './arithmetic.js';
 import { append } from './collect.js';
 import { topOf } from './highest.js';
@@ -166,7 +166,7 @@ function combine(declaration: OutputDeclaration, steps: readonly ProofStep[]): E
         const rounding =
           declaration.rounding?.at === 'contribution' ? undefined : declaration.rounding;
         try {
-          return { value: sumNumbers(numbers, rounding) };
+          return { value: sumNumbersInternal(numbers, rounding) };
         } catch (error) {
           // A sum that is not a finite number matches no value: the output does not follow.
           if (isOwnError(error) && error.code === 'INVALID_NUMBER') return { disagree: true };
