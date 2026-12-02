@@ -176,6 +176,39 @@ function periodsReferential(): Referential {
   };
 }
 
+/** Two code periods where the first is open-ended: they overlap, and a planted `until` would hide it. */
+export function overlapReferential(): Referential {
+  return {
+    format: 'run-iq.referential/1',
+    id: 'overlap',
+    version: '1',
+    dimension: 'pays',
+    codes: { FR: [{ from: '2020-01-01' }, { from: '2022-01-01' }] },
+    groups: {},
+  };
+}
+
+/** Adjacent periods of one code, the first without a source and the second with one: not merged. */
+export function mergeReferential(): Referential {
+  return {
+    format: 'run-iq.referential/1',
+    id: 'merge',
+    version: '1',
+    dimension: 'pays',
+    codes: {
+      FR: [
+        { from: '2020-01-01', until: '2021-01-01' },
+        { from: '2021-01-01', until: '2022-01-01', sourceRef: 's' },
+      ],
+      DE: [
+        { from: '2020-01-01', until: '2021-01-01', sourceRef: 's' },
+        { from: '2021-01-01', until: '2022-01-01' },
+      ],
+    },
+    groups: {},
+  };
+}
+
 const UTC_CALENDAR = {
   toCivilDate: (at: string) => at.slice(0, 10),
   startOfDay: (day: string) => `${day}T00:00:00.000Z`,
@@ -247,6 +280,8 @@ export const PURE_CORPUS: [string, Call][] = [
     'resolveMembership',
     () => resolveMembership(normalizeReferential(ueReferential()), 'UE', 'GB', '2019-06-01'),
   ],
+  ['validateReferential overlap', () => validateReferential(overlapReferential())],
+  ['normalizeReferential merge', () => normalizeReferential(mergeReferential())],
   ['normalizeReferential periods', () => normalizeReferential(periodsReferential())],
   ['computeReferentialDigest periods', () => computeReferentialDigest(periodsReferential())],
   ['validateReferential periods', () => validateReferential(periodsReferential())],

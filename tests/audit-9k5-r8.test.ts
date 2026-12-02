@@ -20,7 +20,7 @@ import {
 } from '../src/index.js';
 import { createHash } from 'node:crypto';
 import { runPure } from './corpus.js';
-import { periodsReferential } from './corpus.js';
+import { mergeReferential, overlapReferential, periodsReferential } from './corpus.js';
 import { ueReferential } from './helpers.js';
 import { ruleA } from './proof-cases.js';
 
@@ -180,6 +180,8 @@ describe('data only: the referential reads its options and its members as own da
 describe('BN1 and BN2: code periods and member periods, plain values on the prototype (round 9)', () => {
   const periods = () =>
     JSON.stringify([
+      validateReferential(overlapReferential()),
+      normalizeReferential(mergeReferential()),
       normalizeReferential(periodsReferential()),
       computeReferentialDigest(periodsReferential()),
       validateReferential(periodsReferential()),
@@ -202,6 +204,8 @@ describe('BN1 and BN2: code periods and member periods, plain values on the prot
       const cleanMembership = membership();
       expect(cleanMembership).toContain('"result":true');
       for (const descriptor of [
+        { value: 's', writable: true },
+        { value: 'z', writable: true },
         { value: 'EVIL', writable: true },
         { value: 'EVIL', writable: false },
         { value: '2000-01-01', writable: true },
