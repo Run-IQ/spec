@@ -322,7 +322,7 @@ describe('given the rules, an excluded carrier that fired records exactly its ex
   const refused = ['unsigned', 'carrier exceptions differ from its definition: Y@1'];
 
   it('one excluded after its exceptions ran fired them all', () => {
-    for (const reason of ['INVALID_PARAMS', 'DOMINATED', 'LATER_REASON']) {
+    for (const reason of ['INVALID_PARAMS', 'LATER_REASON']) {
       // A reason this check does not know is named: it was not checked against the rule.
       expect(issues(excluded(reason, 1), definitions)).toEqual([
         'unsigned',
@@ -331,6 +331,13 @@ describe('given the rules, an excluded carrier that fired records exactly its ex
       expect(issues(excluded(reason, 0), definitions)).toEqual(refused);
       expect(issues(excluded(reason, 2), definitions)).toEqual(refused);
     }
+  });
+
+  it('a DOMINATED carrier fired nothing', () => {
+    expect(issues(excluded('DOMINATED', 1), definitions)).toEqual([
+      'exception of an excluded carrier: Y@1',
+      'unsigned',
+    ]);
   });
 
   it('one excluded before them fired nothing: it records nothing', () => {

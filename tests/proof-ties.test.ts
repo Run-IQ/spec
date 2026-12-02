@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { computeRuleChecksum, verifyProof } from '../src/index.js';
 import { problems } from './proof-builders.js';
+import type { Entry } from './proof-builders.js';
 import { traceProof } from './proof-trace.js';
+import { handSealed } from './helpers.js';
+import type { RuleDefinitionInput } from '../src/index.js';
 import type { Trace } from './proof-trace.js';
 
 describe('a substitution produced every later decision of its rules (D-8, D-22)', () => {
@@ -107,7 +111,7 @@ describe('a carrier excluded after it fired keeps its exceptions (core Exception
     ],
   });
 
-  it('SHORT_CIRCUITED, INVALID_PARAMS, DOMINATED: it had fired', () => {
+  it('SHORT_CIRCUITED and INVALID_PARAMS: it had fired', () => {
     expect(problems(traceProof(carrier('SHORT_CIRCUITED')))).toEqual([]);
     const own = carrier('INVALID_PARAMS');
     own.exceptions = [{ ruleId: 'X', kind: 'inhibit', affected: [{ ruleId: 'T' }] }];
@@ -115,15 +119,51 @@ describe('a carrier excluded after it fired keeps its exceptions (core Exception
     own.output = { type: 'number', combine: 'sum', value: 0 };
     own.rules = [{ id: 'T' }, { id: 'X' }];
     expect(problems(traceProof(own))).toEqual([]);
-    expect(problems(traceProof({ ...own, skipped: dominated(own) }))).toEqual([]);
   });
 
-  /** The skips of `trace`, X now `DOMINATED`. */
-  function dominated(trace: Trace): NonNullable<Trace['skipped']> {
-    return (trace.skipped ?? []).map((skip) =>
-      skip.ruleId === 'X' ? { ...skip, reason: 'DOMINATED' } : skip,
+  it('DOMINATED carrier fired nothing', () => {
+    const trace: Trace = {
+      output: { type: 'number', combine: 'sum', value: 0 },
+      rules: [{ id: 'T' }, { id: 'X' }],
+      skipped: [
+        { ruleId: 'T', output: 'value', reason: 'INHIBITED' },
+        { ruleId: 'X', output: 'value', reason: 'DOMINATED' },
+      ],
+      exceptions: [{ ruleId: 'X', kind: 'inhibit', affected: [{ ruleId: 'T' }] }],
+    };
+    expect(problems(traceProof(trace))).toEqual([
+      'exception of an excluded carrier: X@1',
+      'inhibited without an exception: T@1',
+    ]);
+
+    const definitions: RuleDefinitionInput[] = [
+      {
+        id: 'T',
+        version: 1,
+        model: 'FLAT',
+        params: { amount: 0 },
+        priority: 0,
+        effectiveFrom: '2025-01-01',
+      },
+      {
+        id: 'X',
+        version: 1,
+        model: '@run-iq/exception',
+        params: {},
+        priority: 1,
+        effectiveFrom: '2025-01-01',
+        exceptions: [{ kind: 'inhibit', targets: { ids: ['T'] } }],
+      },
+    ];
+    const content = traceProof(trace);
+    (content.rules as Entry[]).forEach((ref) => {
+      const definition = definitions.find((candidate) => candidate.id === ref.id);
+      if (definition !== undefined) ref.checksum = computeRuleChecksum(definition);
+    });
+    expect(verifyProof(handSealed(content), { rules: definitions }).issues).toContain(
+      'exception of an excluded carrier: X@1',
     );
-  }
+  });
 
   it('refuses one excluded before the exceptions ran, or inhibited: it fired nothing', () => {
     for (const reason of ['INHIBITED', 'CONDITION_FALSE', 'INACTIVE_DATE']) {
@@ -273,6 +313,52 @@ describe('a conflict on an output from a tie the proof shows (D-7)', () => {
     expect(problems(traceProof(trace))).toEqual([
       "exception status differs from its carrier's decision: C@1",
     ]);
+  });
+});
+
+describe('a RULE_CONFLICT carrier may omit a record only for dominance or substitution', () => {
+  const carrierRule = (extra: Partial<RuleDefinitionInput> = {}): RuleDefinitionInput => ({
+    id: 'C',
+    version: 1,
+    model: '@run-iq/exception',
+    params: {},
+    priority: 1,
+    effectiveFrom: '2025-01-01',
+    exceptions: [{ kind: 'inhibit', targets: { ids: ['T'] } }],
+    ...extra,
+  });
+
+  const proofFor = (rule: RuleDefinitionInput) => {
+    const content = traceProof({
+      output: { type: 'number', combine: 'sum', value: 0 },
+      rules: [{ id: 'C', priority: rule.priority }],
+      skipped: [{ ruleId: 'C', reason: 'RULE_CONFLICT', status: 'conflict' }],
+    });
+    (content.rules as Entry[])[0]!.checksum = computeRuleChecksum(rule);
+    return handSealed(content);
+  };
+
+  it('accepts the omitted record without rules and with dominance or substitution', () => {
+    const dominance = carrierRule({ dominanceGroup: 'g' });
+    const substitution = carrierRule({
+      exceptions: [{ kind: 'substitute', targets: { ids: ['T'] }, params: {} }],
+    });
+    for (const rule of [dominance, substitution]) {
+      expect(verifyProof(proofFor(rule))).not.toHaveProperty(
+        'issues',
+        expect.arrayContaining(['carrier exceptions differ from its definition: C@1']),
+      );
+      expect(verifyProof(proofFor(rule), { rules: [rule] }).issues).not.toContain(
+        'carrier exceptions differ from its definition: C@1',
+      );
+    }
+  });
+
+  it('still refuses an omitted record for an ordinary carrier when rules are given', () => {
+    const rule = carrierRule();
+    expect(verifyProof(proofFor(rule), { rules: [rule] }).issues).toContain(
+      'carrier exceptions differ from its definition: C@1',
+    );
   });
 });
 

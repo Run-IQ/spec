@@ -366,13 +366,14 @@ const CARRIER: Shape = {
 
 const PENDING: Shape = {
   summary:
-    '{ ruleId, version, subject?, output?, reason, detail, missing, fired?, carrier?, ' +
+    '{ ruleId, version, subject?, output?, shortCircuits?, reason, detail, missing, fired?, carrier?, ' +
     'stratum, salt }',
   fields: {
     ruleId: citedRule,
     version,
     subject,
     output: outputName,
+    shortCircuits: listOf(outputName),
     reason: nonEmptyString,
     detail: nonEmptyString,
     missing: listOf(contextPointer),
@@ -381,13 +382,20 @@ const PENDING: Shape = {
     stratum,
     salt,
   },
-  optional: ['subject', 'output', 'fired', 'carrier'],
+  optional: ['subject', 'output', 'shortCircuits', 'fired', 'carrier'],
   refine: (copy, path, add) => {
     const at = `${path}.carrier`;
     if (copy.reason === 'PENDING_CARRIER' && copy.carrier === undefined) {
       add(at, `${citeName(at)} is required for PENDING_CARRIER`);
     } else if (copy.reason !== 'PENDING_CARRIER' && copy.carrier !== undefined) {
       add(at, `${citeName(at)} applies only to PENDING_CARRIER`);
+    }
+    const shortCircuits = `${path}.shortCircuits`;
+    if (copy.shortCircuits !== undefined && copy.fired !== false) {
+      add(shortCircuits, `${citeName(shortCircuits)} requires fired: false`);
+    }
+    if (copy.shortCircuits !== undefined && copy.output !== undefined) {
+      add(shortCircuits, `${citeName(shortCircuits)} replaces output`);
     }
     if (copy.reason === 'ERROR' && !hasErrorCause(NativeString(copy.detail))) {
       const detail = `${path}.detail`;

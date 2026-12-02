@@ -313,7 +313,11 @@ function waitingTargets(
     if (!hasOwnKey(decision, 'reason')) return false;
     const { reason } = decision;
     return (
-      setHas(BEFORE_EXCEPTIONS, reason) || reason === 'INHIBITED' || reason === 'SHORT_CIRCUITED'
+      setHas(BEFORE_EXCEPTIONS, reason) ||
+      reason === 'INHIBITED' ||
+      reason === 'SHORT_CIRCUITED' ||
+      reason === 'DOMINATED' ||
+      reason === 'RULE_CONFLICT'
     );
   };
   const decisions: Decision[] = [];
@@ -486,10 +490,25 @@ function recordedExceptions(
     arrayPush(list, signature(exception.kind, exception.output));
     mapSet(records, key, list);
   }
+  const omitted = new NativeSet<string>();
+  for (let idx1086 = 0, list1086 = p.skipped; idx1086 < list1086.length; idx1086++) {
+    const skip = list1086[idx1086] as (typeof list1086)[number];
+    if (skip.reason !== 'RULE_CONFLICT') continue;
+    const key = instanceKey(skip);
+    const definition = mapGet(definitions, ruleKey(skip));
+    const mayOmit =
+      definition !== undefined &&
+      (definition.dominanceGroup !== undefined ||
+        arraySome(definition.exceptions ?? [], (exception) => exception.kind === 'substitute'));
+    if (mayOmit && (mapGet(records, key) ?? []).length === 0) setAdd(omitted, key);
+  }
   const fired: { ruleId: string; version: number; subject?: string }[] = arrayConcat(
     p.applied,
     arrayFilter(p.pending, (entry) => entry.fired === true),
-    arrayFilter(p.skipped, (skip) => !stopsCarrier(skip.reason)),
+    arrayFilter(
+      p.skipped,
+      (skip) => !stopsCarrier(skip.reason) && !setHas(omitted, instanceKey(skip)),
+    ),
   );
   const seen = new NativeSet<string>();
   const signatures = new NativeMap<string, string[]>();

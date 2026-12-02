@@ -53,6 +53,37 @@ const entriesOf = (p: DecisionProof, section: ProofSection): Record<string, unkn
   (p as unknown as Record<ProofSection, Record<string, unknown>[]>)[section];
 
 describe('redactProof: an entry becomes the hash of its leaf, the digest stays (D-16)', () => {
+  it('redacts a pending short-circuit cause without changing its digest', () => {
+    const proof = salty(
+      traceProof({
+        output: {
+          type: 'number',
+          combine: 'sum',
+          status: 'undetermined',
+          contributors: [],
+          pending: ['X'],
+        },
+        rules: [{ id: 'X' }],
+        pending: [
+          {
+            ruleId: 'X',
+            reason: 'UNDETERMINED',
+            detail: 'carrier pending',
+            fired: false,
+            shortCircuits: ['value'],
+          },
+        ],
+      }),
+    );
+    const leaves = proofLeafHashes(proof);
+    const redacted = hiding(proof, ['pending', 0]);
+    expect(redacted.pending[0]).toEqual({ redacted: hex(leaves[3]!) });
+    expect(redacted.digest).toBe(proof.digest);
+    expect(proofLeafHashes(redacted).map(hex)).toEqual(leaves.map(hex));
+    expect(validateProof(redacted).issues).toEqual([]);
+    expect(verifyProof(redacted).status).not.toBe('invalid');
+  });
+
   it('hides applied[0] and outputs[0]: the root and the signature hold, redacted: 2', () => {
     const proof = signed(salty(unsigned()));
     const leaves = proofLeafHashes(proof);

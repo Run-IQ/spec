@@ -117,6 +117,35 @@ describe('date pattern parity', () => {
   });
 });
 
+describe('pending short circuits', () => {
+  const pending = {
+    ruleId: 'k',
+    version: 1,
+    output: undefined,
+    reason: 'UNDETERMINED',
+    detail: 'carrier is pending',
+    missing: [],
+    fired: false,
+    shortCircuits: ['kids'],
+    stratum: 0,
+    salt: '0'.repeat(32),
+  };
+
+  it('accepts sorted shortCircuits only with fired false and without output', () => {
+    const valid = proofWith({ pending: [pending] });
+    expect(validatorAccepts(valid)).toBe(true);
+    expect(schemaAccepts(valid)).toBe(true);
+
+    for (const value of [
+      proofWith({ pending: [{ ...pending, fired: true }] }),
+      proofWith({ pending: [{ ...pending, output: 'kids' }] }),
+    ]) {
+      expect(validatorAccepts(value)).toBe(false);
+      expect(schemaAccepts(value)).toBe(false);
+    }
+  });
+});
+
 describe('each text pattern of the proof schema matches its validator exactly', () => {
   it('a subject: every string of up to 3 of /, ~, 0, !group=, a time segment, a, -, !', () => {
     const texts = stringsOf(

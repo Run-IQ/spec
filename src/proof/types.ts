@@ -223,11 +223,12 @@ export interface ProofPending {
    * exceptions (R18: its condition held, and it was not pending `PENDING_CARRIER`), though its
    * own computation failed. One that did not fire has its targets pending `PENDING_CARRIER`
    * (D-8), each naming it in `carrier`. Fixed by
-   * the reason for some (`firedOf`): `true` for `PENDING_DOMINANT` and the causes
-   * `INVALID_PARAMS`, `MODEL_ERROR`; `false` for `PENDING_CARRIER` and the causes of a failed
-   * or never reached condition.
+   * the reason for some (`firedOf`): `false` for `PENDING_DOMINANT`; the other reasons follow
+   * whether the carrier's computation fired its exceptions.
    */
   fired?: boolean;
+  /** Outputs a pending carrier that did not fire may impose, sorted by output name. */
+  shortCircuits?: string[];
   /**
    * For a rule pending `PENDING_CARRIER`, and only for one: the pending carrier that held it,
    * an instance pending in the proof with `fired: false`. Following carriers, the chain ends at
