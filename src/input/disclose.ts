@@ -112,7 +112,7 @@ function readRequests(present: readonly string[], absent: readonly string[]): Re
   if (requests.length === 0) throw newSpecError('INVALID_DISCLOSURE', 'nothing to disclose');
   arraySort(requests, (a, b) => compareSegments(a.segments, b.segments));
   arrayForEach(requests, (request, i) => {
-    const previous = requests[i - 1];
+    const previous = elementOf(requests, i - 1);
     if (previous !== undefined && compareSegments(previous.segments, request.segments) === 0) {
       throw newSpecError(
         'INVALID_DISCLOSURE',

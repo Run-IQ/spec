@@ -105,7 +105,7 @@ function sortProblems<T>(
 ): string[] {
   const issues: string[] = [];
   for (let i = 1; i < list.length && !full(issues); i++) {
-    const order = compare(list[i - 1] as T, list[i] as T);
+    const order = compare(elementOf(list, i - 1) as T, list[i] as T);
     if (order > 0) arrayPush(issues, unsorted(i));
     else if (order === 0 && repeated !== undefined) arrayPush(issues, repeated(i));
   }

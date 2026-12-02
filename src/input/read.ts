@@ -34,6 +34,7 @@ import {
   arraySort,
   bare,
   defineValue,
+  elementOf,
   hasOwnKey,
   jsonStringify,
   mapDelete,
@@ -488,7 +489,7 @@ export function walkJson(
     encoding: string | undefined,
     copy: JsonValue | undefined,
   ): void => {
-    const parent = stack[stack.length - 1];
+    const parent = elementOf(stack, stack.length - 1);
     if (parent === undefined) {
       rootEncoding = encoding;
       rootCopy = copy;
@@ -530,7 +531,7 @@ export function walkJson(
   };
   visit(root, path, 0, true);
   while (stack.length > 0) {
-    const frame = stack[stack.length - 1];
+    const frame = elementOf(stack, stack.length - 1);
     if (frame === undefined) break;
     if (frame.index >= frame.length) {
       arrayPop(stack);

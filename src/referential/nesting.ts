@@ -264,7 +264,7 @@ class Graph {
     if (fresh(start)) return mapGet(heights, start) ?? 1;
     open(start);
     while (stack.length > 0) {
-      const frame = stack[stack.length - 1];
+      const frame = elementOf(stack, stack.length - 1);
       if (frame === undefined) break;
       this.step();
       const step = mapIteratorNext(frame.neighbours);
@@ -272,7 +272,7 @@ class Graph {
         mapSet(heights, frame.node, frame.best);
         setDelete(stale, frame.node);
         arrayPop(stack);
-        const parent = stack[stack.length - 1];
+        const parent = elementOf(stack, stack.length - 1);
         if (parent !== undefined) parent.best = mathMax(parent.best, 1 + frame.best);
         continue;
       }

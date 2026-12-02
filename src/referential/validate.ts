@@ -308,7 +308,7 @@ function readReferential(
       continue;
     }
     const normalGroup: Referential['groups'][string] = { exhaustive: group.exhaustive, members };
-    if (group.sourceRef !== undefined) normalGroup.sourceRef = group.sourceRef;
+    if (group.sourceRef !== undefined) defineValue(normalGroup, 'sourceRef', group.sourceRef, true);
     defineField(normalGroups, group.name, normalGroup);
   }
   if (membersValid) {
@@ -327,9 +327,11 @@ function readReferential(
     dimension: NativeString(fields.dimension),
     groups: normalGroups,
   };
-  if (typeof fields.codeSystem === 'string') normal.codeSystem = fields.codeSystem;
-  if (codes !== undefined) normal.codes = normalCodes;
-  if (typeof fields.sourceRef === 'string') normal.sourceRef = fields.sourceRef;
+  if (typeof fields.codeSystem === 'string')
+    defineValue(normal, 'codeSystem', fields.codeSystem, true);
+  if (codes !== undefined) defineValue(normal, 'codes', normalCodes, true);
+  if (typeof fields.sourceRef === 'string')
+    defineValue(normal, 'sourceRef', fields.sourceRef, true);
   return normal;
 }
 
@@ -352,9 +354,9 @@ function compareSpans(
   b: { from?: string; until?: string | null; sourceRef?: string },
 ): number {
   return (
-    compareText(a.from, b.from) ||
-    compareText(a.until ?? '~', b.until ?? '~') ||
-    compareText(a.sourceRef, b.sourceRef)
+    compareText(own(a, 'from'), own(b, 'from')) ||
+    compareText(own(a, 'until') ?? '~', own(b, 'until') ?? '~') ||
+    compareText(own(a, 'sourceRef'), own(b, 'sourceRef'))
   );
 }
 
@@ -656,8 +658,9 @@ function readPeriod(value: unknown, path: string, add: Add): Period | undefined 
   const end = isCivilDate(until) ? until : null;
   if (checkSpan(from, end, path, add) === undefined) return undefined;
   const period: Period = { from };
-  if (end !== null) period.until = end;
-  if (typeof fields.sourceRef === 'string') period.sourceRef = fields.sourceRef;
+  if (end !== null) defineValue(period, 'until', end, true);
+  if (typeof fields.sourceRef === 'string')
+    defineValue(period, 'sourceRef', fields.sourceRef, true);
   return period;
 }
 
@@ -762,17 +765,17 @@ function mergeAdjacent<T extends { value?: string; from?: string; until?: string
   const out: (T & { sourceRef?: string })[] = [];
   for (let idx48 = 0, list48 = sorted; idx48 < list48.length; idx48++) {
     const entry = list48[idx48] as (typeof list48)[number];
-    const last = out[out.length - 1];
+    const last = elementOf(out, out.length - 1);
     if (
       last !== undefined &&
-      last.value === entry.value &&
-      last.sourceRef === entry.sourceRef &&
-      last.until != null &&
-      last.until === entry.from
+      own(last, 'value') === own(entry, 'value') &&
+      own(last, 'sourceRef') === own(entry, 'sourceRef') &&
+      own(last, 'until') != null &&
+      own(last, 'until') === own(entry, 'from')
     ) {
       const merged = { ...last };
-      if (entry.until == null) delete merged.until;
-      else merged.until = entry.until;
+      if (own(entry, 'until') == null) delete merged.until;
+      else defineValue(merged, 'until', own(entry, 'until'), true);
       out[out.length - 1] = merged;
     } else {
       arrayPush(out, entry);

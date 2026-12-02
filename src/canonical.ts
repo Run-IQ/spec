@@ -10,6 +10,7 @@ import {
   arraySort,
   bare,
   defineValue,
+  elementOf,
   functionHasInstance,
   isoOf,
   numberIsFinite,
@@ -205,7 +206,7 @@ class StreamSink implements Sink<void> {
   }
 
   key(name: string): void {
-    const top = this.containers[this.containers.length - 1];
+    const top = elementOf(this.containers, this.containers.length - 1);
     if (top === undefined) return;
     if (top.written) this.out.text(',');
     top.written = true;
@@ -224,7 +225,7 @@ class StreamSink implements Sink<void> {
 
   /** The comma before a list's member (an object's is written with its key). */
   private before(): void {
-    const top = this.containers[this.containers.length - 1];
+    const top = elementOf(this.containers, this.containers.length - 1);
     if (top === undefined || !top.array) return;
     if (top.written) this.out.text(',');
     top.written = true;
@@ -299,7 +300,7 @@ class ValueSink implements Sink<JsonValue> {
   }
 
   private add(value: JsonValue): void {
-    const parent = this.containers[this.containers.length - 1];
+    const parent = elementOf(this.containers, this.containers.length - 1);
     if (parent === undefined) this.root = value;
     else if (arrayIsArray(parent)) arrayPush(parent, value);
     else {
@@ -456,7 +457,7 @@ function write<T>(root: unknown, rootPath: string, options: WriteOptions, sink: 
 
   open(root, undefined, '', options.freeForm);
   while (stack.length > 0) {
-    const frame = stack[stack.length - 1];
+    const frame = elementOf(stack, stack.length - 1);
     if (frame === undefined) break;
     if (frame.index >= frame.length) {
       arrayPop(stack);

@@ -20,6 +20,7 @@ import {
 } from '../src/index.js';
 import { createHash } from 'node:crypto';
 import { runPure } from './corpus.js';
+import { periodsReferential } from './corpus.js';
 import { ueReferential } from './helpers.js';
 import { ruleA } from './proof-cases.js';
 
@@ -174,6 +175,71 @@ describe('data only: the referential reads its options and its members as own da
       }
     },
   );
+});
+
+describe('BN1 and BN2: code periods and member periods, plain values on the prototype (round 9)', () => {
+  const periods = () =>
+    JSON.stringify([
+      normalizeReferential(periodsReferential()),
+      computeReferentialDigest(periodsReferential()),
+      validateReferential(periodsReferential()),
+    ]);
+  const membership = () => {
+    const normal = normalizeReferential(periodsReferential());
+    return JSON.stringify([
+      resolveMembership(normal, 'UE', 'FR', '2021-06-01'),
+      resolveMembership(normal, 'UE', 'FR', '2024-06-01'),
+      resolveMembership(normal, 'UE', 'DE', '2019-01-01'),
+      resolveMembership(normal, 'UE', 'DE', '2024-06-01'),
+      resolveMembership(normal, 'UE', 'IT', '2031-01-01'),
+    ]);
+  };
+
+  it.each(['from', 'until', 'sourceRef', 'codes', 'codeSystem', 'exhaustive', 'members', 'value'])(
+    '%s planted on Object.prototype (writable or read-only, a date or a text) changes nothing',
+    (key) => {
+      const cleanPeriods = periods();
+      const cleanMembership = membership();
+      expect(cleanMembership).toContain('"result":true');
+      for (const descriptor of [
+        { value: 'EVIL', writable: true },
+        { value: 'EVIL', writable: false },
+        { value: '2000-01-01', writable: true },
+        { value: '2000-01-01', writable: false },
+      ]) {
+        expect(planted(Object.prototype, key, descriptor, periods)).toBe(cleanPeriods);
+        expect(planted(Object.prototype, key, descriptor, membership)).toBe(cleanMembership);
+      }
+    },
+  );
+
+  it('the failing inputs of the audit: until read-only, then until planted after normalizing', () => {
+    const codes = {
+      format: 'run-iq.referential/1' as const,
+      id: 'r',
+      version: '1',
+      dimension: 'd',
+      codes: { FR: [{ from: '2020-01-01', until: '2021-01-01', sourceRef: 's' }] },
+      groups: {},
+    };
+    for (const key of ['until', 'sourceRef']) {
+      const issues = planted(Object.prototype, key, { value: 'EVIL', writable: false }, () =>
+        validateReferential(codes),
+      );
+      expect(issues).toEqual([]);
+    }
+    const normal = normalizeReferential({
+      ...codes,
+      codes: { FR: [{ from: '2020-01-01' }] },
+      groups: { UE: { exhaustive: true, members: [{ value: 'FR' }] } },
+    });
+    const clean = resolveMembership(normal, 'UE', 'FR', '2024-06-01');
+    expect(clean).toEqual({ result: true, via: ['UE'] });
+    const dirty = planted(Object.prototype, 'until', { value: '2000-01-01', writable: true }, () =>
+      resolveMembership(normal, 'UE', 'FR', '2024-06-01'),
+    );
+    expect(dirty).toEqual(clean);
+  });
 });
 
 describe('code in the same realm: out of scope for phase 2 (ruling of round 8), kept as it.fails', () => {

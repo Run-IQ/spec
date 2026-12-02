@@ -26,6 +26,7 @@ import {
   arraySlice,
   arraySome,
   arraySort,
+  elementOf,
   mapGet,
   mapSet,
   objectHasOwn,
@@ -367,7 +368,7 @@ class Resolver {
     const stack: Frame[] = [];
     let result = this.open(group, value, memo, stack);
     while (stack.length > 0) {
-      const frame = stack[stack.length - 1];
+      const frame = elementOf(stack, stack.length - 1);
       if (frame === undefined) break;
       if (result !== undefined) {
         // `result` answers the nested group `frame.nested[frame.next]`.
@@ -383,7 +384,7 @@ class Resolver {
         }
         if (result.result === 'unknown') frame.unknown ??= result;
       }
-      const name = frame.nested[frame.next];
+      const name = elementOf(frame.nested, frame.next);
       if (name === undefined) {
         result = this.close(frame, this.settle(frame, value), memo);
         arrayPop(stack);
@@ -442,7 +443,8 @@ class Resolver {
   }
 
   private isActive(member: ReferentialMember): boolean {
-    const { from, until } = member;
+    const from = own(member, 'from');
+    const until = own(member, 'until');
     return (from === undefined || from <= this.at) && (until == null || this.at < until);
   }
 }

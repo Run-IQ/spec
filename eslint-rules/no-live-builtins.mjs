@@ -107,8 +107,10 @@ export default {
           MemberExpression(node) {
             if (
               node.computed &&
-              node.property.type === 'Literal' &&
-              typeof node.property.value === 'number' &&
+              ((node.property.type === 'Literal' && typeof node.property.value === 'number') ||
+                (node.property.type === 'BinaryExpression' &&
+                  node.property.operator === '-' &&
+                  node.property.right.type === 'Literal')) &&
               !(node.parent.type === 'AssignmentExpression' && node.parent.left === node)
             ) {
               const objectType = checker.getTypeAtLocation(

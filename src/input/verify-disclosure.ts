@@ -256,7 +256,7 @@ function checkOrder(copy: DisclosureCopy, problems: IssueList): void {
     nested: boolean,
   ): void => {
     arrayForEach(list, (entry, i) => {
-      const previous = list[i - 1];
+      const previous = elementOf(list, i - 1);
       if (problems.full || previous === undefined) return;
       if (compareSegments(previous.segments, entry.segments) >= 0) {
         problems.add('', `${entry.at} does not follow ${previous.at}: ${what}`);
@@ -307,7 +307,7 @@ function factReasons(
   const reasons: string[] = [];
   const tuple206 = fact.leaves;
   const first = elementOf(tuple206, 0);
-  const last = fact.leaves[fact.leaves.length - 1];
+  const last = elementOf(fact.leaves, fact.leaves.length - 1);
   if (first === undefined || last === undefined) return reasons;
   if (arraySome(fact.leaves, (leaf, k) => leaf.index !== first.index + k)) {
     arrayPush(reasons, 'its leaves are not at consecutive indices');
@@ -434,7 +434,7 @@ function checkContradictions(
   problems: IssueList,
 ): void {
   arrayForEach(leaves, (leaf, i) => {
-    const previous = leaves[i - 1];
+    const previous = elementOf(leaves, i - 1);
     if (problems.full || previous === undefined) return;
     if (compareSegments(previous.segments, leaf.segments) >= 0) {
       problems.add(
@@ -461,10 +461,10 @@ function checkContradictions(
   for (let idx209 = 0, list209 = items; idx209 < list209.length; idx209++) {
     const item = list209[idx209] as (typeof list209)[number];
     if (problems.full) return;
-    let top = stack[stack.length - 1];
+    let top = elementOf(stack, stack.length - 1);
     while (top !== undefined && !holds(top, item)) {
       arrayPop(stack);
-      top = stack[stack.length - 1];
+      top = elementOf(stack, stack.length - 1);
     }
     const problem = itemProblem(top, item);
     if (problem !== undefined) problems.add('', problem);

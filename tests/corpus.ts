@@ -28,7 +28,7 @@ import {
   verifyProof,
   windowContains,
 } from '../src/index.js';
-import type { RuleDefinitionInput } from '../src/index.js';
+import type { Referential, RuleDefinitionInput } from '../src/index.js';
 import { createHash } from 'node:crypto';
 import { ueReferential } from './helpers.js';
 import { defineValue } from '../src/intrinsics.js';
@@ -140,7 +140,43 @@ function withParis() {
   return content;
 }
 
-export const UTC_CALENDAR = {
+export /**
+ * A referential whose code periods and members cover each shape the normal form has: a period
+ * with `until` and `sourceRef`, two that meet with one source (merged), one without `until`, a
+ * member with `sourceRef`, one with `from` only, one with `until` only, a group with `sourceRef`.
+ */
+function periodsReferential(): Referential {
+  return {
+    format: 'run-iq.referential/1',
+    id: 'periods',
+    version: '1',
+    dimension: 'pays',
+    codeSystem: 'iso',
+    sourceRef: 'doc',
+    codes: {
+      FR: [
+        { from: '2020-01-01', until: '2021-01-01', sourceRef: 's' },
+        { from: '2021-01-01', until: '2022-01-01', sourceRef: 's' },
+        { from: '2023-01-01' },
+      ],
+      DE: [{ from: '1990-01-01' }],
+      IT: [{ from: '1958-01-01', until: '2040-01-01' }],
+    },
+    groups: {
+      UE: {
+        exhaustive: true,
+        sourceRef: 'g',
+        members: [
+          { value: 'FR', sourceRef: 'm' },
+          { value: 'DE', from: '2020-01-01' },
+          { value: 'IT', until: '2030-01-01' },
+        ],
+      },
+    },
+  };
+}
+
+const UTC_CALENDAR = {
   toCivilDate: (at: string) => at.slice(0, 10),
   startOfDay: (day: string) => `${day}T00:00:00.000Z`,
 } as never;
@@ -210,6 +246,22 @@ export const PURE_CORPUS: [string, Call][] = [
   [
     'resolveMembership',
     () => resolveMembership(normalizeReferential(ueReferential()), 'UE', 'GB', '2019-06-01'),
+  ],
+  ['normalizeReferential periods', () => normalizeReferential(periodsReferential())],
+  ['computeReferentialDigest periods', () => computeReferentialDigest(periodsReferential())],
+  ['validateReferential periods', () => validateReferential(periodsReferential())],
+  [
+    'resolveMembership periods',
+    () => {
+      const normal = normalizeReferential(periodsReferential());
+      return [
+        resolveMembership(normal, 'UE', 'FR', '2021-06-01'),
+        resolveMembership(normal, 'UE', 'FR', '2024-06-01'),
+        resolveMembership(normal, 'UE', 'DE', '2019-01-01'),
+        resolveMembership(normal, 'UE', 'DE', '2024-06-01'),
+        resolveMembership(normal, 'UE', 'IT', '2031-01-01'),
+      ];
+    },
   ],
   [
     'findOverlappingVersions',

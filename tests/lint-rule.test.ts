@@ -56,6 +56,7 @@ const MUST_FAIL: readonly (readonly [string, string])[] = [
   ['instanceof', 'local/no-live-builtins:instanceOf'],
   ['in-operator', 'local/no-live-builtins:inOperator'],
   ['literal-index', 'local/no-live-builtins:elementRead'],
+  ['end-index', 'local/no-live-builtins:elementRead'],
   ['for-of', 'local/no-live-builtins:iteration'],
   ['for-in', 'local/no-live-builtins:forIn'],
   ['array-spread', 'local/no-live-builtins:iteration'],

@@ -110,7 +110,7 @@ class Index {
     }
     const list = mapGet(byValue, value);
     if (list === undefined) mapSet(byValue, value, [key]);
-    else if (list[list.length - 1] !== key) arrayPush(list, key);
+    else if (elementOf(list, list.length - 1) !== key) arrayPush(list, key);
   }
 
   /** The rules having one of `values` in `field`. */
