@@ -85,6 +85,21 @@ describe('public sumNumbers', () => {
     });
   });
 
+  it('uses the values read by the first list traversal', () => {
+    const target = [1];
+    const values = new Proxy(target, {
+      getOwnPropertyDescriptor(object, property) {
+        const descriptor = Reflect.getOwnPropertyDescriptor(object, property);
+        if (property === '0' && descriptor !== undefined) {
+          Object.defineProperty(object, property, { ...descriptor, value: 2 });
+        }
+        return descriptor;
+      },
+    });
+
+    expect(sumNumbers(values)).toBe(1);
+  });
+
   it('rejects an accessor item without running it', () => {
     let ran = false;
     const values: number[] = [];

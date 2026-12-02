@@ -321,9 +321,6 @@ export function sumNumbers(values: readonly number[], rounding?: Rounding): numb
     if (isOwnError(error)) throw error;
     throw newSpecError('INVALID_NUMBER', unreadableMessage(listPath, error));
   }
-  for (let i = 0; i < list.length; i++) {
-    decimalOfNumber(list[i], 'sumNumbers', i + 1);
-  }
   const validRounding =
     rounding === undefined ? undefined : requireRounding(rounding, 'sumNumbers', 2);
   return sumNumbersInternal(list as number[], validRounding);
