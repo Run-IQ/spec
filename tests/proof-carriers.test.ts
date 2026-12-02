@@ -53,6 +53,53 @@ const holder = (reason: string, detail: string, fired: boolean): Trace => ({
   ],
 });
 
+const selectedTargetRules: RuleDefinitionInput[] = [
+  {
+    id: 'T',
+    version: 1,
+    model: 'FLAT',
+    params: { amount: 1 },
+    priority: 0,
+    effectiveFrom: '2025-01-01',
+  },
+  {
+    id: 'X',
+    version: 1,
+    model: '@run-iq/exception',
+    params: {},
+    priority: 1,
+    effectiveFrom: '2025-01-01',
+    exceptions: [{ kind: 'inhibit', targets: { ids: ['T'] } }],
+  },
+];
+
+function selectedTarget(reason: string, applied = false) {
+  const trace: Trace = {
+    output: applied
+      ? { type: 'number', combine: 'sum', value: 1, contributors: ['T'] }
+      : { type: 'number', combine: 'sum', value: 0, contributors: [] },
+    rules: selectedTargetRules.map((rule) => ({ id: rule.id, priority: rule.priority })),
+    steps: applied ? [{ ruleId: 'T', contribution: 1 }] : [],
+    skipped: applied
+      ? []
+      : [
+          {
+            ruleId: 'T',
+            output: 'value',
+            reason,
+            ...(reason === 'RULE_CONFLICT' ? { status: 'conflict' } : {}),
+          },
+        ],
+    pending: [{ ruleId: 'X', reason: 'UNDETERMINED', detail: 'missing /a', fired: false }],
+  };
+  const content = traceProof(trace);
+  (content.rules as Entry[]).forEach((ref) => {
+    const rule = selectedTargetRules.find((candidate) => candidate.id === ref.id);
+    if (rule !== undefined) ref.checksum = computeRuleChecksum(rule);
+  });
+  return handSealed(content);
+}
+
 // R18: a carrier whose condition held fires its exceptions, even when its own computation
 // fails. The reason and cause it is pending for say whether it fired for some of them; for the
 // others (f17: before or after the condition), and for a cause or reason not known, the
@@ -67,11 +114,11 @@ const FREE: [string, string][] = [
   ['LATER_REASON', 'x'],
 ];
 const FIRED: [string, string][] = [
-  ['PENDING_DOMINANT', 'dominant D@1 is pending'],
   ['ERROR', 'INVALID_PARAMS: rate'],
   ['ERROR', 'MODEL_ERROR: boom'],
 ];
 const UNFIRED: [string, string][] = [
+  ['PENDING_DOMINANT', 'dominant D@1 is pending'],
   ['ERROR', 'DSL_ERROR: bad'],
   ['ERROR', 'TIMEOUT: 50ms'],
   ['ERROR', 'DSL_NOT_FOUND: x'],
@@ -83,6 +130,47 @@ const UNFIRED: [string, string][] = [
 ];
 
 describe('which carriers fired: core ExceptionResult, R18, D-8', () => {
+  it('refuses shortCircuits on a rule without exceptions when rules are given', () => {
+    const rule: RuleDefinitionInput = {
+      id: 'X',
+      version: 1,
+      model: 'M',
+      params: {},
+      priority: 0,
+      effectiveFrom: '2025-01-01',
+    };
+    const content = traceProof({
+      output: { type: 'number', combine: 'sum', status: 'undetermined', pending: ['X'] },
+      rules: [{ id: 'X' }],
+      pending: [
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'd',
+          fired: false,
+          shortCircuits: ['value'],
+        },
+      ],
+    });
+    (content.rules as Entry[])[0]!.checksum = computeRuleChecksum(rule);
+    expect(verifyProof(handSealed(content), { rules: [rule] }).issues).toContain(
+      'shortCircuits on a rule without exceptions: X@1',
+    );
+  });
+
+  it('requires PENDING_DOMINANT to record fired false', () => {
+    const pending = (fired: boolean): Trace => ({
+      output: { type: 'number', combine: 'sum', value: 0 },
+      rules: [{ id: 'X' }],
+      pending: [
+        { ruleId: 'X', reason: 'PENDING_DOMINANT', detail: 'dominant D@1 is pending', fired },
+      ],
+    });
+    const trueValue = pending(true);
+    expect(problems(traceProof(trueValue))).toContain('fired contradicts its reason: X@1');
+    expect(problems(traceProof(pending(false)))).toEqual([]);
+  });
+
   it('refuses an exception of a carrier excluded OUTPUT_MISMATCH: it fired nothing', () => {
     const trace = inhibition({ skipped: [{ ruleId: 'X', reason: 'OUTPUT_MISMATCH' }] });
     expect(problems(traceProof(trace))).toEqual([
@@ -244,6 +332,91 @@ function chain(entries: Entry[]): Trace {
 const root = { reason: 'UNDETERMINED', detail: 'missing /p', fired: false };
 
 describe('PENDING_CARRIER: a chain of pending carriers down to one that did not fire (D-8)', () => {
+  it('accepts a PENDING_CARRIER link to a short-circuit carrier of the target output', () => {
+    const trace: Trace = {
+      output: { type: 'number', combine: 'sum', status: 'undetermined', pending: ['A', 'X'] },
+      rules: [{ id: 'A' }, { id: 'X' }],
+      pending: [
+        {
+          ruleId: 'A',
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          carrier: of('X'),
+        },
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'x',
+          fired: false,
+          shortCircuits: ['value'],
+        },
+      ],
+    };
+    const definitions: RuleDefinitionInput[] = [
+      {
+        id: 'A',
+        version: 1,
+        model: 'M',
+        params: {},
+        priority: 0,
+        effectiveFrom: '2025-01-01',
+      },
+      {
+        id: 'X',
+        version: 1,
+        model: '@run-iq/exception',
+        params: {},
+        priority: 1,
+        effectiveFrom: '2025-01-01',
+        exceptions: [{ kind: 'shortCircuit', output: 'value', value: 1 }],
+      },
+    ];
+    const content = traceProof(trace);
+    (content.rules as Entry[]).forEach((ref) => {
+      const definition = definitions.find((candidate) => candidate.id === ref.id);
+      if (definition !== undefined) ref.checksum = computeRuleChecksum(definition);
+    });
+    expect(verifyProof(handSealed(content)).issues).not.toContain(
+      'carrier does not select its target: A@1',
+    );
+    expect(verifyProof(handSealed(content), { rules: definitions }).issues).not.toContain(
+      'carrier does not select its target: A@1',
+    );
+
+    const wrong = definitions.map((definition) =>
+      definition.id === 'X'
+        ? {
+            ...definition,
+            exceptions: [{ kind: 'shortCircuit' as const, output: 'other', value: 1 }],
+          }
+        : definition,
+    );
+    const wrongContent = traceProof(trace);
+    (wrongContent.rules as Entry[]).forEach((ref) => {
+      const definition = wrong.find((candidate) => candidate.id === ref.id);
+      if (definition !== undefined) ref.checksum = computeRuleChecksum(definition);
+    });
+    expect(verifyProof(handSealed(wrongContent), { rules: wrong }).issues).toContain(
+      'carrier does not select its target: A@1',
+    );
+  });
+
+  it('allows a selected target excluded DOMINATED or RULE_CONFLICT, never applied', () => {
+    for (const reason of ['DOMINATED', 'RULE_CONFLICT']) {
+      const proof = selectedTarget(reason);
+      expect(withoutUnchecked(verifyProof(proof).issues)).not.toContain(
+        'target decided as if its carrier were not pending: T@1',
+      );
+      expect(verifyProof(proof, { rules: selectedTargetRules }).issues).not.toContain(
+        'target decided as if its carrier were not pending: T@1',
+      );
+      expect(
+        verifyProof(selectedTarget(reason, true), { rules: selectedTargetRules }).issues,
+      ).toContain('target decided as if its carrier were not pending: T@1');
+    }
+  });
+
   it('accepts a target held through a chain of pending carriers (X-12, AI Act 6(3))', () => {
     const trace = chain([
       { ruleId: 'T', carrier: of('X') },

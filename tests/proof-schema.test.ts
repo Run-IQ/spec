@@ -117,6 +117,44 @@ describe('date pattern parity', () => {
   });
 });
 
+describe('pending short circuits', () => {
+  const pending = {
+    ruleId: 'k',
+    version: 1,
+    output: undefined,
+    reason: 'UNDETERMINED',
+    detail: 'carrier is pending',
+    missing: [],
+    fired: false,
+    shortCircuits: ['kids'],
+    stratum: 0,
+    salt: '0'.repeat(32),
+  };
+
+  it('accepts sorted shortCircuits with or without output, only with fired false', () => {
+    const valid = proofWith({ pending: [pending] });
+    expect(validatorAccepts(valid)).toBe(true);
+    expect(schemaAccepts(valid)).toBe(true);
+
+    for (const value of [
+      proofWith({ pending: [{ ...pending, fired: true }] }),
+      proofWith({ pending: [{ ...pending, fired: undefined }] }),
+    ]) {
+      expect(validatorAccepts(value)).toBe(false);
+      expect(schemaAccepts(value)).toBe(false);
+    }
+    const both = proofWith({ pending: [{ ...pending, output: 'kids' }] });
+    expect(validatorAccepts(both)).toBe(true);
+    expect(schemaAccepts(both)).toBe(true);
+  });
+
+  it('refuses an empty shortCircuits list', () => {
+    const empty = proofWith({ pending: [{ ...pending, shortCircuits: [] }] });
+    expect(validatorAccepts(empty)).toBe(false);
+    expect(schemaAccepts(empty)).toBe(false);
+  });
+});
+
 describe('each text pattern of the proof schema matches its validator exactly', () => {
   it('a subject: every string of up to 3 of /, ~, 0, !group=, a time segment, a, -, !', () => {
     const texts = stringsOf(

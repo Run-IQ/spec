@@ -134,6 +134,7 @@ export const LIFTS = {
   settledPending: lift('settled output without pending rules', {
     rules: 'output',
     applied: 'place',
+    exceptions: 'output',
   }),
   // A step of the rule (`id@version`): one hidden instance more for every visible rank of it.
   rankRange: lift('rank within the instances', { applied: 'rule' }),
@@ -200,6 +201,8 @@ export const LIFTS = {
   pendingCarrierFired: lift('pending carrier fired with its exceptions', { exceptions: 'rule' }),
   // Free: one pending carrier holds any number of targets, at any depth of a chain.
   pendingCarrierChain: lift('pending carrier chain', { pending: 'free' }),
+  // The pending carrier instance named by a PENDING_CARRIER target may be redacted.
+  carrierSelection: lift('carrier selects its target', { pending: 'rule' }),
   // Free, and the next: one problem at most, of the whole proof.
   provisionalSource: lift('provisional status has a source', {
     factsRead: 'free',

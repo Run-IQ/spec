@@ -167,12 +167,36 @@ function definedSignatures(definition: RuleDefinition): string[] {
   );
 }
 
+/** The qualified outputs of the short-circuit exceptions a definition carries. */
+function definedShortCircuits(definition: RuleDefinition): string[] {
+  const own = definition.ruleSet ?? LOCAL_RULE_SET;
+  return arraySort(
+    arrayMap(
+      arrayFilter(definition.exceptions ?? [], (exception) => exception.kind === 'shortCircuit'),
+      (exception) => qualifiedFrom(own, exception.output),
+    ),
+  );
+}
+
+/** Whether a pending carrier's cited short circuits are exactly those of its definition. */
+function matchesShortCircuits(entry: ProofPending, definition: RuleDefinition): boolean {
+  const expected = definedShortCircuits(definition);
+  const actual = entry.shortCircuits;
+  if (expected.length === 0) return actual === undefined;
+  return (
+    actual !== undefined &&
+    actual.length === expected.length &&
+    arrayEvery(expected, (output, index) => actual[index] === output)
+  );
+}
+
 /**
  * Internal: the carriers of `p` against `definitions` (by `id@version`, the rules whose
  * checksum matched), `context` being the proof's (`contextOf`), each reported through
  * `invalid`:
  * - `carrier does not select its target: id@version[ at subject]`: a rule pending
- *   `PENDING_CARRIER` whose `carrier` has no `inhibit` or `substitute` selecting it;
+ *   `PENDING_CARRIER` whose `carrier` has neither an `inhibit` nor a `substitute` selecting it,
+ *   nor a visible pending short circuit on the output it feeds;
  * - `target decided as if its carrier were not pending: id@version[ at subject]`: a decision
  *   of a rule a carrier pending with `fired: false` selects, in its scope (`inScope`), that is
  *   a step or an exclusion after the exceptions no other exception produced (it is pending
@@ -193,6 +217,19 @@ export function carrierRuleFindings(
 ): void {
   // Whether a carrier selects a target derives from the rules alone: once per pair.
   const selections = new NativeMap<string, boolean>();
+  const pendingByInstance = new NativeMap<string, ProofPending>();
+  for (let idx1087 = 0, list1087 = p.pending; idx1087 < list1087.length; idx1087++) {
+    const entry = list1087[idx1087] as (typeof list1087)[number];
+    mapSet(pendingByInstance, instanceKey(entry), entry);
+  }
+  for (let idx1091 = 0, list1091 = p.pending; idx1091 < list1091.length; idx1091++) {
+    const entry = list1091[idx1091] as (typeof list1091)[number];
+    if (entry.fired !== false) continue;
+    const definition = mapGet(definitions, ruleKey(entry));
+    if (definition !== undefined && !matchesShortCircuits(entry, definition)) {
+      invalid(`shortCircuits differ from its definition: ${citeName(instanceKey(entry))}`);
+    }
+  }
   for (let idx214 = 0, list214 = p.pending; idx214 < list214.length; idx214++) {
     const entry = list214[idx214] as (typeof list214)[number];
     if (entry.carrier === undefined) continue;
@@ -207,7 +244,26 @@ export function carrierRuleFindings(
       selected = selects(carrier, target);
       mapSet(selections, pair, selected);
     }
-    if (!selected) invalid(`carrier does not select its target: ${citeName(instanceKey(entry))}`);
+    if (!selected) {
+      const candidate = mapGet(pendingByInstance, instanceKey(entry.carrier!));
+      const shortCircuits =
+        candidate !== undefined &&
+        candidate.fired === false &&
+        entry.output !== undefined &&
+        arrayIncludes(candidate.shortCircuits ?? [], entry.output) &&
+        arraySome(
+          carrier.exceptions ?? [],
+          (exception) =>
+            exception.kind === 'shortCircuit' &&
+            qualifiedFrom(carrier.ruleSet ?? LOCAL_RULE_SET, exception.output) === entry.output,
+        );
+      if (!shortCircuits) {
+        const message = `carrier does not select its target: ${citeName(instanceKey(entry))}`;
+        const { ruleId: id, version, subject } = entry.carrier!;
+        const rule = subject === undefined ? { id, version } : { id, version, subject };
+        if (!isLifted(context.hidden, LIFTS.carrierSelection, { message, rule })) invalid(message);
+      }
+    }
   }
   waitingTargets(p, definitions, context.imposed, invalid);
   // The exception records of a carrier, or its exclusion, may be redacted.
@@ -313,7 +369,11 @@ function waitingTargets(
     if (!hasOwnKey(decision, 'reason')) return false;
     const { reason } = decision;
     return (
-      setHas(BEFORE_EXCEPTIONS, reason) || reason === 'INHIBITED' || reason === 'SHORT_CIRCUITED'
+      setHas(BEFORE_EXCEPTIONS, reason) ||
+      reason === 'INHIBITED' ||
+      reason === 'SHORT_CIRCUITED' ||
+      reason === 'DOMINATED' ||
+      reason === 'RULE_CONFLICT'
     );
   };
   const decisions: Decision[] = [];
@@ -486,10 +546,25 @@ function recordedExceptions(
     arrayPush(list, signature(exception.kind, exception.output));
     mapSet(records, key, list);
   }
+  const omitted = new NativeSet<string>();
+  for (let idx1086 = 0, list1086 = p.skipped; idx1086 < list1086.length; idx1086++) {
+    const skip = list1086[idx1086] as (typeof list1086)[number];
+    if (skip.reason !== 'RULE_CONFLICT') continue;
+    const key = instanceKey(skip);
+    const definition = mapGet(definitions, ruleKey(skip));
+    const mayOmit =
+      definition !== undefined &&
+      (definition.dominanceGroup !== undefined ||
+        arraySome(definition.exceptions ?? [], (exception) => exception.kind === 'substitute'));
+    if (mayOmit && (mapGet(records, key) ?? []).length === 0) setAdd(omitted, key);
+  }
   const fired: { ruleId: string; version: number; subject?: string }[] = arrayConcat(
     p.applied,
     arrayFilter(p.pending, (entry) => entry.fired === true),
-    arrayFilter(p.skipped, (skip) => !stopsCarrier(skip.reason)),
+    arrayFilter(
+      p.skipped,
+      (skip) => !stopsCarrier(skip.reason) && !setHas(omitted, instanceKey(skip)),
+    ),
   );
   const seen = new NativeSet<string>();
   const signatures = new NativeMap<string, string[]>();

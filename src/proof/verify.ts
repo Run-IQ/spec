@@ -130,7 +130,8 @@ const NOT_REPLAYED = 'conditions and amounts not checked: verifyProof does not r
  *    proof records is not that of the definition (`-0` and `0` are the same priority). Then,
  *    in the order of `pending`, for a given rule: `fired missing: id@version[ at
  *    subject]` on a pending entry of a rule whose definition carries exceptions, and
- *    `fired on a rule without exceptions: …` on one of a rule that carries none (R18). Then
+ *    `fired on a rule without exceptions: …` on one of a rule that carries none, and
+ *    `shortCircuits on a rule without exceptions: …` when that field appears on one (R18). Then
  *    the carriers against their definitions (`carrierRuleFindings`): `carrier does not select
  *    its target`, `target decided as if its carrier were not pending`, `carrier exceptions
  *    differ from its definition`.
@@ -517,6 +518,9 @@ function ruleFindings(
       invalid(`fired missing: ${at}`);
     } else if (!setHas(carriers, key) && entry.fired !== undefined) {
       invalid(`fired on a rule without exceptions: ${at}`);
+    }
+    if (!setHas(carriers, key) && entry.shortCircuits !== undefined) {
+      invalid(`shortCircuits on a rule without exceptions: ${at}`);
     }
   }
   carrierRuleFindings(p, matched, context, invalid);

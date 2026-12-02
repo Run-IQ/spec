@@ -206,8 +206,9 @@ export interface ProofSkip {
 
 /**
  * One rule (or instance) whose decision is not known (D-8): why, the pointers it misses, and
- * the output it would have fed (for a `shortCircuit` carrier, the output its short circuit
- * targets). A pending rule makes that output `undetermined` (D-7, the completeness table).
+ * the output it would have fed. A pending carrier may also list the outputs its short circuits
+ * could impose. A pending rule makes each named output `undetermined` (D-7, the completeness
+ * table).
  */
 export interface ProofPending {
   ruleId: string;
@@ -223,11 +224,12 @@ export interface ProofPending {
    * exceptions (R18: its condition held, and it was not pending `PENDING_CARRIER`), though its
    * own computation failed. One that did not fire has its targets pending `PENDING_CARRIER`
    * (D-8), each naming it in `carrier`. Fixed by
-   * the reason for some (`firedOf`): `true` for `PENDING_DOMINANT` and the causes
-   * `INVALID_PARAMS`, `MODEL_ERROR`; `false` for `PENDING_CARRIER` and the causes of a failed
-   * or never reached condition.
+   * the reason for some (`firedOf`): `false` for `PENDING_DOMINANT`; the other reasons follow
+   * whether the carrier's computation fired its exceptions.
    */
   fired?: boolean;
+  /** Outputs a pending carrier that did not fire may impose, sorted by output name. */
+  shortCircuits?: string[];
   /**
    * For a rule pending `PENDING_CARRIER`, and only for one: the pending carrier that held it,
    * an instance pending in the proof with `fired: false`. Following carriers, the chain ends at

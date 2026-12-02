@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { computeRuleChecksum, verifyProof } from '../src/index.js';
-import type { RuleDefinitionInput } from '../src/index.js';
+import { computeRuleChecksum, normalizeRuleDefinition, verifyProof } from '../src/index.js';
+import type { RuleDefinition, RuleDefinitionInput } from '../src/index.js';
+import { carrierRuleFindings } from '../src/proof/carrier-rules.js';
+import { contextOf } from '../src/proof/consistency.js';
+import type { ProofView } from '../src/proof/types.js';
 import { handSealed } from './helpers.js';
 import type { Entry } from './proof-builders.js';
 import { ruleA } from './proof-cases.js';
@@ -76,7 +79,50 @@ describe('given the rules, a pending carrier selects its pending targets', () =>
     const shortCircuit = rule('X', {
       exceptions: [{ kind: 'shortCircuit', output: 'value', value: 0 }],
     });
-    expect(issues(held, [rule('T'), shortCircuit])).toEqual(refused);
+    expect(issues(held, [rule('T'), shortCircuit])).toEqual([
+      'unsigned',
+      'shortCircuits differ from its definition: X@1',
+      ...refused.slice(1),
+    ]);
+  });
+
+  it('requires a short-circuit carrier candidate to remain pending', () => {
+    const carrier = rule('X', {
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 0 }],
+    });
+    const proof = traceProof({
+      ...held,
+      pending: [held.pending![0]!, { ...root, fired: true, shortCircuits: ['value'] }],
+    }) as unknown as ProofView;
+    const definitions = new Map<string, RuleDefinition>(
+      [rule('T'), carrier].map((definition) => [
+        `${definition.id}@${definition.version ?? 1}`,
+        normalizeRuleDefinition(definition),
+      ]),
+    );
+    const found: string[] = [];
+    carrierRuleFindings(proof, definitions, contextOf(proof), (message) => found.push(message));
+    expect(found).toContain('carrier does not select its target: T@1');
+  });
+
+  it('matches a short-circuit carrier by its complete instance key', () => {
+    const carrier = rule('X', {
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 0 }],
+    });
+    const differentSubject: Trace = {
+      ...held,
+      pending: [
+        {
+          ...held.pending![0]!,
+          subject: '/a',
+          carrier: { ruleId: 'X', version: 1, subject: '/a' },
+        },
+        { ...root, subject: '/b', shortCircuits: ['value'] },
+      ],
+    };
+    expect(issues(differentSubject, [rule('T'), carrier])).toContain(
+      'carrier does not select its target: T@1 at /a',
+    );
   });
 });
 
@@ -322,7 +368,7 @@ describe('given the rules, an excluded carrier that fired records exactly its ex
   const refused = ['unsigned', 'carrier exceptions differ from its definition: Y@1'];
 
   it('one excluded after its exceptions ran fired them all', () => {
-    for (const reason of ['INVALID_PARAMS', 'DOMINATED', 'LATER_REASON']) {
+    for (const reason of ['INVALID_PARAMS', 'LATER_REASON']) {
       // A reason this check does not know is named: it was not checked against the rule.
       expect(issues(excluded(reason, 1), definitions)).toEqual([
         'unsigned',
@@ -331,6 +377,13 @@ describe('given the rules, an excluded carrier that fired records exactly its ex
       expect(issues(excluded(reason, 0), definitions)).toEqual(refused);
       expect(issues(excluded(reason, 2), definitions)).toEqual(refused);
     }
+  });
+
+  it('a DOMINATED carrier fired nothing', () => {
+    expect(issues(excluded('DOMINATED', 1), definitions)).toEqual([
+      'exception of an excluded carrier: Y@1',
+      'unsigned',
+    ]);
   });
 
   it('one excluded before them fired nothing: it records nothing', () => {

@@ -83,17 +83,17 @@ const UNFIRING_CAUSES: ReadonlySet<string> = setOf<ErrorCause>([
 ]);
 
 /**
- * The `fired` a carrier pending for `entry` must record, when its reason fixes it: `true` for
- * `PENDING_DOMINANT` (dominance runs after the exceptions, D-22) and the causes of
- * `FIRING_CAUSES`, `false` for `PENDING_CARRIER` (a pending carrier would have reached it: it
- * fired nothing) and the causes of `UNFIRING_CAUSES`. `undefined` when the entry alone says it:
+ * The `fired` a carrier pending for `entry` must record, when its reason fixes it: `false` for
+ * `PENDING_DOMINANT` (a beaten carrier has no effect, O1) and `PENDING_CARRIER` (a pending carrier
+ * would have reached it: it fired nothing), `true` for the causes of `FIRING_CAUSES`, and `false`
+ * for the causes of `UNFIRING_CAUSES`. `undefined` when the entry alone says it:
  * `UNDETERMINED`, `AMBIGUOUS_ORDER`, the causes `OUTPUT_MISMATCH`, `INVALID_ORDER_VALUE`,
  * `TZDATA_UNKNOWN` and `FUEL_EXHAUSTED` each come before or after the condition (D-33, D-9,
  * D-21: a model or a sandboxed condition reaches them), and a reason not known here (D-6:
  * reasons are open) may come from either side, which only its producer knows.
  */
 function firedOf(entry: ProofPending): boolean | undefined {
-  if (entry.reason === 'PENDING_DOMINANT') return true;
+  if (entry.reason === 'PENDING_DOMINANT') return false;
   if (entry.reason === 'PENDING_CARRIER') return false;
   if (entry.reason !== 'ERROR') return undefined;
   const cause = causeOf(entry.detail) ?? '';

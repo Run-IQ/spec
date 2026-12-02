@@ -177,12 +177,15 @@ interface Claim {
 
 /**
  * The exclusions that stop a carrier from firing (core `ExceptionResult`): those decided before
- * the exceptions ran, and `INHIBITED` and `OUTPUT_MISMATCH` at the exception stage
+ * the exceptions ran, `DOMINATED`, and `INHIBITED` and `OUTPUT_MISMATCH` at the exception stage
  * (`RULE_CONFLICT` stops one too: a discarded carrier, `tiesOf`).
  */
 export function stopsCarrier(reason: string): boolean {
   return (
-    reason === 'INHIBITED' || reason === 'OUTPUT_MISMATCH' || setHas(BEFORE_EXCEPTIONS, reason)
+    reason === 'DOMINATED' ||
+    reason === 'INHIBITED' ||
+    reason === 'OUTPUT_MISMATCH' ||
+    setHas(BEFORE_EXCEPTIONS, reason)
   );
 }
 
@@ -191,7 +194,7 @@ export function stopsCarrier(reason: string): boolean {
  * for a reason that stops it (`stopsCarrier`) fired nothing. A pending one fired exactly when
  * its entry says so (`fired`, R18; fixed by its reason for some, `firedProblems`). One
  * excluded for its own computation afterwards (`SHORT_CIRCUITED`, `INVALID_PARAMS`,
- * `DOMINATED`, a tie on its own output, any other reason) fired its exceptions first (core
+ * a tie on its own output, any other reason) fired its exceptions first (core
  * `ExceptionResult`).
  */
 export function tiesOf(

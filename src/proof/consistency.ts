@@ -304,6 +304,7 @@ function forEachUnresolved(
   for (let idx1061 = 0, list1061 = p.pending; idx1061 < list1061.length; idx1061++) {
     const entry = list1061[idx1061] as (typeof list1061)[number];
     output(entry.output);
+    arrayForEach(entry.shortCircuits ?? [], output);
   }
   for (let idx1062 = 0, list1062 = p.exceptions; idx1062 < list1062.length; idx1062++) {
     const exception = list1062[idx1062] as (typeof list1062)[number];
@@ -597,6 +598,16 @@ function innerOrderProblems(p: ProofView): string[] {
         comparePointers,
         (j) => `${at} not sorted at ${j}`,
         (j) => `${at} repeats ${citeName(entry.missing[j] ?? '')}`,
+      ),
+    );
+    const shortCircuits = `pending[${i}].shortCircuits`;
+    append(
+      issues,
+      sortProblems(
+        entry.shortCircuits ?? [],
+        byText,
+        (j) => `${shortCircuits} not sorted at ${j}`,
+        (j) => `${shortCircuits} repeats ${citeName(entry.shortCircuits?.[j] ?? '')}`,
       ),
     );
   });

@@ -252,6 +252,76 @@ function deep(l: number, m: number, d: number): [ProofView, Map<string, RuleDefi
 const readsWith = (k: number, n: number): number => readsOf(...manyCarriers(k, n));
 
 describe('the carriers against their rules, on hostile proofs', () => {
+  it('short-circuit carrier links index pending carriers once', () => {
+    const reads = (n: number): number => {
+      const proof = outputProof({ type: 'number', combine: 'sum', status: 'undetermined' });
+      const ref = (id: string) => ({
+        id,
+        version: 1,
+        checksum: 'b'.repeat(64),
+        ruleSet: 'local',
+        priority: 1,
+        salt,
+      });
+      proof.rules = [ref('A'), ref('X')];
+      proof.pending = [
+        ...Array.from({ length: n }, (_, i) => ({
+          ruleId: 'A',
+          version: 1,
+          subject: `/a/${pad(i)}`,
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          missing: [],
+          carrier: { ruleId: 'X', version: 1, subject: `/a/${pad(i)}` },
+          stratum: 0,
+          salt,
+        })),
+        ...Array.from({ length: n }, (_, i) => ({
+          ruleId: 'X',
+          version: 1,
+          subject: `/a/${pad(i)}`,
+          reason: 'UNDETERMINED',
+          detail: 'x',
+          missing: [],
+          fired: false,
+          shortCircuits: ['value'],
+          stratum: 0,
+          salt,
+        })),
+      ];
+      const counter = { reads: 0 };
+      const watched: ProofView = {
+        ...proof,
+        pending: new Proxy(proof.pending, {
+          get(target, key, receiver) {
+            if (key !== 'length') counter.reads++;
+            return Reflect.get(target, key, receiver) as unknown;
+          },
+        }),
+      };
+      const definitions = new Map<string, RuleDefinition>([
+        ['A@1', definition({ ...ruleA, id: 'A' })],
+        [
+          'X@1',
+          definition({
+            ...ruleA,
+            id: 'X',
+            exceptions: [{ kind: 'shortCircuit', output: 'value', value: 1 }],
+          }),
+        ],
+      ]);
+      const found: string[] = [];
+      carrierRuleFindings(watched, definitions, contextOf(proof), (message) => found.push(message));
+      expect(found).toEqual([]);
+      return counter.reads;
+    };
+    const once = reads(200);
+    const twice = reads(400);
+    expect(twice).toBeLessThan(3 * once);
+    expect(twice).toBeLessThan(20 * 400);
+  }, 120_000);
+
   it('20 000 carrier instances and 20 000 target steps: reads linear in their number', () => {
     const once = readsOf(hostile(10_000));
     const twice = readsOf(hostile(20_000));

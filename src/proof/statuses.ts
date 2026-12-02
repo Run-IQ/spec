@@ -15,8 +15,7 @@ import {
   samePending,
 } from './completeness.js';
 import type { Feed } from './completeness.js';
-import { declarationOf, instanceKey } from './output-values.js';
-import type { Ties } from './ties.js';
+import { declarationOf, imposedKey, instanceKey } from './output-values.js';
 import type {
   ProofBounds,
   ProofItem,
@@ -34,6 +33,7 @@ import {
   NativeSet,
   arrayEvery,
   arrayFilter,
+  arrayForEach,
   arrayIndexOf,
   arrayPop,
   arrayPush,
@@ -66,6 +66,7 @@ const newFeed = (): Feed => ({
   steps: [],
   pending: [],
   waiting: [],
+  shortCircuits: [],
   candidates: -1,
   tie: false,
 });
@@ -182,7 +183,8 @@ interface Feeds {
   strays: Stray[];
 }
 
-function feedsOf(p: ProofView, listed: ReadonlyMap<string, ProofOutput>, ties: Ties): Feeds {
+function feedsOf(p: ProofView, listed: ReadonlyMap<string, ProofOutput>, context: Context): Feeds {
+  const { ties } = context;
   const outputs = new NativeMap<string, Feed>();
   const items = new NativeMap<ProofItem, Feed>();
   const tries = new NativeMap<string, ItemTrie>();
@@ -224,16 +226,31 @@ function feedsOf(p: ProofView, listed: ReadonlyMap<string, ProofOutput>, ties: T
     const feed = route(step, step.output, 'step');
     if (feed === undefined) continue;
     arrayPush(feed.steps, step);
+    if (setHas(context.imposed, imposedKey(step, step.output))) feed.imposed = step;
     feed.tie ||= ties.reaches(step);
   }
   for (let idx153 = 0, list153 = p.pending; idx153 < list153.length; idx153++) {
     const entry = list153[idx153] as (typeof list153)[number];
-    if (entry.output === undefined) continue;
-    const feed = route(entry, entry.output, 'pending rule');
-    if (feed === undefined) continue;
-    arrayPush(feed.pending, entry.ruleId);
-    arrayPush(feed.waiting, entry);
-    feed.tie ||= ties.reaches(entry);
+    if (entry.output !== undefined) {
+      const feed = route(entry, entry.output, 'pending rule');
+      if (feed !== undefined) {
+        arrayPush(feed.pending, entry.ruleId);
+        arrayPush(feed.waiting, entry);
+        feed.tie ||= ties.reaches(entry);
+      }
+    }
+    if (entry.shortCircuits !== undefined) {
+      arrayForEach(entry.shortCircuits, (output) => {
+        const shortCircuitFeed = route(entry, output, 'pending rule');
+        if (shortCircuitFeed === undefined) return;
+        if (entry.output !== output) {
+          arrayPush(shortCircuitFeed.pending, entry.ruleId);
+          arrayPush(shortCircuitFeed.waiting, entry);
+        }
+        arrayPush(shortCircuitFeed.shortCircuits, entry);
+        shortCircuitFeed.tie ||= ties.reaches(entry);
+      });
+    }
   }
   for (let idx154 = 0, list154 = p.skipped; idx154 < list154.length; idx154++) {
     const skip = list154[idx154] as (typeof list154)[number];
@@ -382,7 +399,7 @@ export function outputProblems(
     }
   }
   const { hidden } = context;
-  const feeds = feedsOf(p, listed, context.ties);
+  const feeds = feedsOf(p, listed, context);
   // The item a stray step or pending rule feeds may be redacted.
   for (let idx158 = 0, list158 = feeds.strays; idx158 < list158.length; idx158++) {
     const { message, output } = list158[idx158] as (typeof list158)[number];

@@ -12,6 +12,7 @@ import {
   NativeMap,
   NativeSet,
   arrayEvery,
+  arrayFilter,
   arrayFind,
   arrayIndexOf,
   arrayPush,
@@ -39,6 +40,10 @@ export interface Feed {
   /** The ids of the pending rules, and their entries. */
   pending: string[];
   waiting: ProofPending[];
+  /** Pending short-circuit causes, separated because a lower one is settled by an imposed step. */
+  shortCircuits: ProofPending[];
+  /** The imposed step on this output, if the proof records one. */
+  imposed?: ProofStep;
   /** The rank of the strongest exclusion that would have fed it, -1 when none. */
   candidates: number;
   /** True when a tie settled among exceptions puts it in `conflict` (D-7, `Ties`). */
@@ -72,12 +77,35 @@ export function inCollection(per: string, subject: string): boolean {
  */
 function undeterminedByTrace(target: Target, feed: Feed, standings: Standings): boolean {
   const { combine, empty } = target.declaration;
-  if (feed.pending.length === 0) {
+  const pending = pendingForCompleteness(feed, standings);
+  if (
+    arraySome(feed.shortCircuits, (entry) => arraySome(pending, (candidate) => candidate === entry))
+  ) {
+    return true;
+  }
+  if (pending.length === 0) {
     return combine === 'all' && feed.steps.length === 0 && empty !== true;
   }
   if (combine === 'highestPriority') return !outranksPending(target, feed, standings);
   const decisive = combine === 'any' ? true : combine === 'all' ? false : undefined;
   return decisive === undefined || !arraySome(feed.steps, (step) => step.contribution === decisive);
+}
+
+/** Pending rules that can still affect completeness after a short-circuit imposes a value. */
+function pendingForCompleteness(feed: Feed, standings: Standings): ProofPending[] {
+  if (feed.shortCircuits.length === 0) return feed.waiting;
+  const imposed = feed.imposed;
+  if (imposed === undefined) return feed.waiting;
+  const imposedStanding = mapGet(standings, ruleKey(imposed));
+  return arrayFilter(feed.waiting, (entry) => {
+    if (!arraySome(feed.shortCircuits, (shortCircuit) => shortCircuit === entry)) return true;
+    const pendingStanding = mapGet(standings, ruleKey(entry));
+    return (
+      imposedStanding === undefined ||
+      pendingStanding === undefined ||
+      !outranks(imposedStanding, pendingStanding)
+    );
+  });
 }
 
 /** True when the winner of `target` stands strictly above every pending rule feeding it. */
@@ -118,7 +146,7 @@ export function completenessProblems(
     return isLifted(hidden, LIFTS.undeterminedCause, { message, output }) ? [] : [message];
   }
   // An `all` no rule reached is reported by `combinationProblems`.
-  const pending = feed.pending.length > 0;
+  const pending = pendingForCompleteness(feed, standings).length > 0;
   if (!byTrace || !pending) return [];
   const message = `settled output with pending rules: ${target.cite()}`;
   const output = target.place;
@@ -126,11 +154,13 @@ export function completenessProblems(
   // (decisive) or a `highestPriority` (its winner): nothing hidden settles another.
   const { combine } = target.declaration;
   const as =
-    combine === 'highestPriority'
-      ? {}
-      : combine === 'any' || combine === 'all'
-        ? { as: { rules: 'none' as const } }
-        : { as: { rules: 'none' as const, applied: 'none' as const } };
+    feed.shortCircuits.length > 0
+      ? { as: { rules: 'none' as const } }
+      : combine === 'highestPriority'
+        ? {}
+        : combine === 'any' || combine === 'all'
+          ? { as: { rules: 'none' as const } }
+          : { as: { rules: 'none' as const, applied: 'none' as const } };
   return isLifted(hidden, LIFTS.settledPending, { message, output, ...as }) ? [] : [message];
 }
 

@@ -70,6 +70,7 @@ import type {
   OutputType,
   ProofException,
   ProofOutput,
+  ProofPending,
   ProofSkip,
   ProofStep,
   RoundingMode,
@@ -255,6 +256,7 @@ describe('decimal outputs, rounding and strata (9A)', () => {
     expectTypeOf<ProofStep['unrounded']>().toEqualTypeOf<JsonValue | undefined>();
     expectTypeOf<ProofSkip['stratum']>().toEqualTypeOf<number>();
     expectTypeOf<ProofException['stratum']>().toEqualTypeOf<number>();
+    expectTypeOf<ProofPending['shortCircuits']>().toEqualTypeOf<string[] | undefined>();
   });
 });
 

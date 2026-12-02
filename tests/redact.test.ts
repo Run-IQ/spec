@@ -53,6 +53,37 @@ const entriesOf = (p: DecisionProof, section: ProofSection): Record<string, unkn
   (p as unknown as Record<ProofSection, Record<string, unknown>[]>)[section];
 
 describe('redactProof: an entry becomes the hash of its leaf, the digest stays (D-16)', () => {
+  it('redacts a pending short-circuit cause without changing its digest', () => {
+    const proof = salty(
+      traceProof({
+        output: {
+          type: 'number',
+          combine: 'sum',
+          status: 'undetermined',
+          contributors: [],
+          pending: ['X'],
+        },
+        rules: [{ id: 'X' }],
+        pending: [
+          {
+            ruleId: 'X',
+            reason: 'UNDETERMINED',
+            detail: 'carrier pending',
+            fired: false,
+            shortCircuits: ['value'],
+          },
+        ],
+      }),
+    );
+    const leaves = proofLeafHashes(proof);
+    const redacted = hiding(proof, ['pending', 0]);
+    expect(redacted.pending[0]).toEqual({ redacted: hex(leaves[3]!) });
+    expect(redacted.digest).toBe(proof.digest);
+    expect(proofLeafHashes(redacted).map(hex)).toEqual(leaves.map(hex));
+    expect(validateProof(redacted).issues).toEqual([]);
+    expect(verifyProof(redacted).status).not.toBe('invalid');
+  });
+
   it('hides applied[0] and outputs[0]: the root and the signature hold, redacted: 2', () => {
     const proof = signed(salty(unsigned()));
     const leaves = proofLeafHashes(proof);
@@ -142,6 +173,63 @@ describe('redactProof: an entry becomes the hash of its leaf, the digest stays (
       redacted: 1,
       lifted: [],
     });
+  });
+});
+
+describe('redaction keeps P5e short-circuit completeness conservative', () => {
+  const shortCircuitContent = (pendingPriority: number) =>
+    traceProof({
+      output: {
+        type: 'number',
+        combine: 'sum',
+        value: 1,
+        contributors: ['A'],
+        pending: ['X'],
+      },
+      rules: [
+        { id: 'A', priority: 1 },
+        { id: 'X', priority: pendingPriority },
+      ],
+      steps: [{ ruleId: 'A', contribution: 1 }],
+      pending: [
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'carrier pending',
+          fired: false,
+          shortCircuits: ['value'],
+        },
+      ],
+      exceptions: [
+        {
+          ruleId: 'A',
+          kind: 'shortCircuit',
+          output: 'value',
+          affected: [],
+          status: 'determined',
+        },
+      ],
+    });
+
+  const shortCircuitProof = (pendingPriority: number): DecisionProof =>
+    salty(shortCircuitContent(pendingPriority));
+
+  it('accepts lower pending short circuits when the imposing step or record is redacted', () => {
+    const proof = shortCircuitProof(0);
+    expect(found(proof).invalid).toBe(false);
+    expect(found(hiding(proof, ['applied', 0])).invalid).toBe(false);
+    expect(found(hiding(proof, ['exceptions', 0])).invalid).toBe(false);
+  });
+
+  it('does not let redaction hide an unredacted equal or stronger pending short circuit', () => {
+    for (const priority of [1, 2]) {
+      const proof = handSealed({
+        ...shortCircuitContent(priority),
+        inputSalted: true,
+      }) as DecisionProof;
+      expect(found(proof).issues).toContain('settled output with pending rules: value');
+      expect(found(hiding(proof, ['pending', 0])).invalid).toBe(false);
+    }
   });
 });
 
@@ -469,6 +557,54 @@ describe('PENDING_CARRIER: a redacted pending entry may be a link or the root (c
     const redacted = found(hiding(proof, ['rules', 0]));
     expect(redacted.invalid).toBe(true);
     expect(redacted.issues).toContain(REFUSED);
+  });
+});
+
+describe('P5e: a hidden carrier entry lifts only the carrier-selection check', () => {
+  it('does not refuse a valid short-circuit feeder when its carrier is hidden', () => {
+    const carrierRule: RuleDefinitionInput = {
+      ...ruleA,
+      id: 'X',
+      model: '@run-iq/exception',
+      priority: 0,
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 1 }],
+    };
+    const targetRule: RuleDefinitionInput = { ...ruleA, id: 'A', priority: 0 };
+    const content = traceProof({
+      output: { type: 'number', combine: 'sum', status: 'undetermined', pending: ['A', 'X'] },
+      rules: [
+        { id: 'A', priority: 0 },
+        { id: 'X', priority: 0 },
+      ],
+      pending: [
+        {
+          ruleId: 'A',
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          carrier: { ruleId: 'X', version: 1 },
+        },
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'x',
+          fired: false,
+          shortCircuits: ['value'],
+        },
+      ],
+    });
+    (content.rules as Entry[]).forEach((ref) => {
+      const rule = ref.id === 'A' ? targetRule : carrierRule;
+      ref.checksum = computeRuleChecksum(rule);
+    });
+    const proof = salty(content);
+    const rules = [targetRule, carrierRule];
+    expect(found(proof, { rules }).invalid).toBe(false);
+    const hiddenCarrier = found(hiding(proof, ['pending', 1]), { rules });
+    expect(hiddenCarrier.invalid).toBe(false);
+    expect(hiddenCarrier.issues).toContain('redacted entries: 1');
+    const hiddenTarget = found(hiding(proof, ['pending', 0]), { rules });
+    expect(hiddenTarget.invalid).toBe(false);
   });
 });
 
