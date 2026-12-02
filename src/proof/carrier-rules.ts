@@ -207,7 +207,24 @@ export function carrierRuleFindings(
       selected = selects(carrier, target);
       mapSet(selections, pair, selected);
     }
-    if (!selected) invalid(`carrier does not select its target: ${citeName(instanceKey(entry))}`);
+    if (!selected) {
+      const shortCircuits = arraySome(
+        p.pending,
+        (candidate) =>
+          instanceKey(candidate) === instanceKey(entry.carrier!) &&
+          candidate.fired === false &&
+          entry.output !== undefined &&
+          arrayIncludes(candidate.shortCircuits ?? [], entry.output) &&
+          arraySome(
+            carrier.exceptions ?? [],
+            (exception) =>
+              exception.kind === 'shortCircuit' &&
+              qualifiedFrom(carrier.ruleSet ?? LOCAL_RULE_SET, exception.output) === entry.output,
+          ),
+      );
+      if (!shortCircuits)
+        invalid(`carrier does not select its target: ${citeName(instanceKey(entry))}`);
+    }
   }
   waitingTargets(p, definitions, context.imposed, invalid);
   // The exception records of a carrier, or its exclusion, may be redacted.

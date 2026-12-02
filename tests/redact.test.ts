@@ -176,6 +176,63 @@ describe('redactProof: an entry becomes the hash of its leaf, the digest stays (
   });
 });
 
+describe('redaction keeps P5e short-circuit completeness conservative', () => {
+  const shortCircuitContent = (pendingPriority: number) =>
+    traceProof({
+      output: {
+        type: 'number',
+        combine: 'sum',
+        value: 1,
+        contributors: ['A'],
+        pending: ['X'],
+      },
+      rules: [
+        { id: 'A', priority: 1 },
+        { id: 'X', priority: pendingPriority },
+      ],
+      steps: [{ ruleId: 'A', contribution: 1 }],
+      pending: [
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'carrier pending',
+          fired: false,
+          shortCircuits: ['value'],
+        },
+      ],
+      exceptions: [
+        {
+          ruleId: 'A',
+          kind: 'shortCircuit',
+          output: 'value',
+          affected: [],
+          status: 'determined',
+        },
+      ],
+    });
+
+  const shortCircuitProof = (pendingPriority: number): DecisionProof =>
+    salty(shortCircuitContent(pendingPriority));
+
+  it('accepts lower pending short circuits when the imposing step or record is redacted', () => {
+    const proof = shortCircuitProof(0);
+    expect(found(proof).invalid).toBe(false);
+    expect(found(hiding(proof, ['applied', 0])).invalid).toBe(false);
+    expect(found(hiding(proof, ['exceptions', 0])).invalid).toBe(false);
+  });
+
+  it('does not let redaction hide an unredacted equal or stronger pending short circuit', () => {
+    for (const priority of [1, 2]) {
+      const proof = handSealed({
+        ...shortCircuitContent(priority),
+        inputSalted: true,
+      }) as DecisionProof;
+      expect(found(proof).issues).toContain('settled output with pending rules: value');
+      expect(found(hiding(proof, ['pending', 0])).invalid).toBe(false);
+    }
+  });
+});
+
 describe('what a redaction hides (pre-flight C5)', () => {
   /** R-art9-sante (priority 1) applied below A (priority 7) on a highestPriority output. */
   const art9 = (): Content => {

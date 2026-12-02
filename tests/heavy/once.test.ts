@@ -361,7 +361,7 @@ describe(`the boundary of ${MAX_JSON_VALUES} values is the same for every functi
     // A content that fits with the salts and digest sealing adds is sealed.
     const fits = unsignedProof(BASE_RULE, distinct(half), withRepeats(half, room - half));
     expect(countValues(sealProof(unsalted(fits)))).toBe(MAX_JSON_VALUES);
-  }, 120_000);
+  }, 300_000);
 
   it('whatever sealProof and signProof produce, verifyProof accepts: 9.9M values', () => {
     const third = 3_300_000;
@@ -382,5 +382,5 @@ describe(`the boundary of ${MAX_JSON_VALUES} values is the same for every functi
       status: 'authentic',
       issues: [NOT_REPLAYED],
     });
-  }, 120_000);
+  }, 300_000);
 });

@@ -134,6 +134,7 @@ export const LIFTS = {
   settledPending: lift('settled output without pending rules', {
     rules: 'output',
     applied: 'place',
+    exceptions: 'output',
   }),
   // A step of the rule (`id@version`): one hidden instance more for every visible rank of it.
   rankRange: lift('rank within the instances', { applied: 'rule' }),

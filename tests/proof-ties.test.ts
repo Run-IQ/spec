@@ -360,6 +360,15 @@ describe('a RULE_CONFLICT carrier may omit a record only for dominance or substi
       'carrier exceptions differ from its definition: C@1',
     );
   });
+
+  it('does not treat a short-circuit-only carrier as a substitution', () => {
+    const rule = carrierRule({
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 1 }],
+    });
+    expect(verifyProof(proofFor(rule), { rules: [rule] }).issues).toContain(
+      'carrier exceptions differ from its definition: C@1',
+    );
+  });
 });
 
 describe('a status needs a source somewhere in the proof (D-7)', () => {

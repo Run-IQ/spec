@@ -4,7 +4,7 @@ import { citeName } from '../errors.js';
 import { parsePointer } from '../path/pointer.js';
 import type { Target } from './combination.js';
 import { instanceKey } from './output-values.js';
-import { byStanding, inStandingOrder, outranks, ruleKey } from './precedence.js';
+import { inStandingOrder, outranks, ruleKey } from './precedence.js';
 import type { Standing, Standings } from './precedence.js';
 import type { ProofPending, ProofSection, ProofStep } from './types.js';
 import { isLifted, LIFTS } from './lifts.js';
@@ -78,6 +78,11 @@ export function inCollection(per: string, subject: string): boolean {
 function undeterminedByTrace(target: Target, feed: Feed, standings: Standings): boolean {
   const { combine, empty } = target.declaration;
   const pending = pendingForCompleteness(feed, standings);
+  if (
+    arraySome(feed.shortCircuits, (entry) => arraySome(pending, (candidate) => candidate === entry))
+  ) {
+    return true;
+  }
   if (pending.length === 0) {
     return combine === 'all' && feed.steps.length === 0 && empty !== true;
   }
@@ -98,7 +103,7 @@ function pendingForCompleteness(feed: Feed, standings: Standings): ProofPending[
     return (
       imposedStanding === undefined ||
       pendingStanding === undefined ||
-      byStanding(pendingStanding, imposedStanding) <= 0
+      !outranks(imposedStanding, pendingStanding)
     );
   });
 }
@@ -149,11 +154,13 @@ export function completenessProblems(
   // (decisive) or a `highestPriority` (its winner): nothing hidden settles another.
   const { combine } = target.declaration;
   const as =
-    combine === 'highestPriority'
-      ? {}
-      : combine === 'any' || combine === 'all'
-        ? { as: { rules: 'none' as const } }
-        : { as: { rules: 'none' as const, applied: 'none' as const } };
+    feed.shortCircuits.length > 0
+      ? { as: { rules: 'none' as const } }
+      : combine === 'highestPriority'
+        ? {}
+        : combine === 'any' || combine === 'all'
+          ? { as: { rules: 'none' as const } }
+          : { as: { rules: 'none' as const, applied: 'none' as const } };
   return isLifted(hidden, LIFTS.settledPending, { message, output, ...as }) ? [] : [message];
 }
 

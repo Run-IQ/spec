@@ -131,18 +131,27 @@ describe('pending short circuits', () => {
     salt: '0'.repeat(32),
   };
 
-  it('accepts sorted shortCircuits only with fired false and without output', () => {
+  it('accepts sorted shortCircuits with or without output, only with fired false', () => {
     const valid = proofWith({ pending: [pending] });
     expect(validatorAccepts(valid)).toBe(true);
     expect(schemaAccepts(valid)).toBe(true);
 
     for (const value of [
       proofWith({ pending: [{ ...pending, fired: true }] }),
-      proofWith({ pending: [{ ...pending, output: 'kids' }] }),
+      proofWith({ pending: [{ ...pending, fired: undefined }] }),
     ]) {
       expect(validatorAccepts(value)).toBe(false);
       expect(schemaAccepts(value)).toBe(false);
     }
+    const both = proofWith({ pending: [{ ...pending, output: 'kids' }] });
+    expect(validatorAccepts(both)).toBe(true);
+    expect(schemaAccepts(both)).toBe(true);
+  });
+
+  it('refuses an empty shortCircuits list', () => {
+    const empty = proofWith({ pending: [{ ...pending, shortCircuits: [] }] });
+    expect(validatorAccepts(empty)).toBe(false);
+    expect(schemaAccepts(empty)).toBe(false);
   });
 });
 

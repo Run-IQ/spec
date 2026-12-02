@@ -59,6 +59,7 @@ import {
   arrayMap,
   arraySlice,
   arraySome,
+  arrayIsArray,
   bare,
   mapGet,
   numberIsSafeInteger,
@@ -394,8 +395,8 @@ const PENDING: Shape = {
     if (copy.shortCircuits !== undefined && copy.fired !== false) {
       add(shortCircuits, `${citeName(shortCircuits)} requires fired: false`);
     }
-    if (copy.shortCircuits !== undefined && copy.output !== undefined) {
-      add(shortCircuits, `${citeName(shortCircuits)} replaces output`);
+    if (arrayIsArray(copy.shortCircuits) && copy.shortCircuits.length === 0) {
+      add(shortCircuits, `${citeName(shortCircuits)} must not be empty`);
     }
     if (copy.reason === 'ERROR' && !hasErrorCause(NativeString(copy.detail))) {
       const detail = `${path}.detail`;

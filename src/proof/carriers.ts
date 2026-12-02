@@ -85,7 +85,7 @@ const UNFIRING_CAUSES: ReadonlySet<string> = setOf<ErrorCause>([
 /**
  * The `fired` a carrier pending for `entry` must record, when its reason fixes it: `false` for
  * `PENDING_DOMINANT` (a beaten carrier has no effect, O1) and `PENDING_CARRIER` (a pending carrier
- * would have reached it: it fired nothing), `false` for both, `true` for the causes of `FIRING_CAUSES`, and `false`
+ * would have reached it: it fired nothing), `true` for the causes of `FIRING_CAUSES`, and `false`
  * for the causes of `UNFIRING_CAUSES`. `undefined` when the entry alone says it:
  * `UNDETERMINED`, `AMBIGUOUS_ORDER`, the causes `OUTPUT_MISMATCH`, `INVALID_ORDER_VALUE`,
  * `TZDATA_UNKNOWN` and `FUEL_EXHAUSTED` each come before or after the condition (D-33, D-9,

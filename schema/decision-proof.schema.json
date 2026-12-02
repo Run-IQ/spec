@@ -1144,8 +1144,9 @@
           "$ref": "#/$defs/outputName"
         },
         "shortCircuits": {
-          "description": "Outputs a pending carrier that did not fire may impose, sorted by output name; it replaces output for this use.",
+          "description": "Outputs a pending carrier that did not fire may impose, sorted by output name.",
           "type": "array",
+          "minItems": 1,
           "items": {
             "$ref": "#/$defs/outputName"
           }
@@ -1221,7 +1222,7 @@
           }
         },
         {
-          "description": "shortCircuits requires fired false and replaces output.",
+          "description": "shortCircuits requires fired false.",
           "if": {
             "type": "object",
             "required": ["shortCircuits"],
@@ -1235,12 +1236,6 @@
             "properties": {
               "fired": {
                 "const": false
-              }
-            },
-            "not": {
-              "required": ["output"],
-              "properties": {
-                "output": {}
               }
             }
           }

@@ -56,19 +56,62 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
     expect(problems(content)).toEqual([]);
   });
 
+  it.each([
+    ['any', true, [true]],
+    ['all', false, [false]],
+    ['highestPriority', 1, [1]],
+  ])(
+    'a pending short circuit is not settled by a decisive %s contribution without an imposed value',
+    (combine, value, contributions) => {
+      const content = withPending(
+        {
+          type: combine === 'highestPriority' ? 'number' : 'boolean',
+          combine,
+          value,
+          contributors: ['r0'],
+          ...(combine === 'highestPriority' ? { selected: { ruleId: 'r0' } } : {}),
+        } as OutputPart,
+        contributions,
+        combine === 'highestPriority' ? 5 : 0,
+      );
+      content.pending = [
+        {
+          ...(content.pending as Entry[])[0],
+          output: undefined,
+          fired: false,
+          shortCircuits: ['value'],
+        },
+      ];
+      expect(problems(content)).toEqual(['settled output with pending rules: value']);
+    },
+  );
+
   it('a lower pending short circuit is settled by an imposed output, an equal one is not', () => {
-    const imposed = (pendingId: string): Content => {
+    const imposed = (
+      pendingId: string,
+      pendingPriority: number,
+      pendingRuleSet = 'local',
+    ): Content => {
       const proof = outputProof(
         { type: 'number', combine: 'sum', value: 1, contributors: ['z'], pending: [pendingId] },
         [1],
       ) as unknown as Content;
-      const ids = pendingId === 'zz' ? ['z', 'zz'] : ['a', 'z'];
+      const ids = [
+        pendingId.includes(':') ? pendingId.slice(pendingId.indexOf(':') + 1) : pendingId,
+        'z',
+      ].sort();
       proof.rules = ids.map((id, i) => ({
         id,
         version: 1,
         checksum: 'b'.repeat(64),
-        ruleSet: 'local',
-        priority: 0,
+        ruleSet:
+          id === (pendingId.includes(':') ? pendingId.slice(pendingId.indexOf(':') + 1) : pendingId)
+            ? pendingRuleSet
+            : 'local',
+        priority:
+          id === (pendingId.includes(':') ? pendingId.slice(pendingId.indexOf(':') + 1) : pendingId)
+            ? pendingPriority
+            : 0,
         salt: unsaltedSalt('rules', i),
       }));
       proof.applied = [{ ...(proof.applied as Entry[])[0], ruleId: 'z' }];
@@ -97,10 +140,66 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
           salt: unsaltedSalt('pending', 0),
         },
       ];
+      if (pendingRuleSet !== 'local') {
+        proof.ruleSets = [
+          { kind: 'pack', id: pendingRuleSet, version: '1', digest: 'c'.repeat(64) },
+          { kind: 'local' },
+        ];
+      }
       return proof;
     };
-    expect(problems(imposed('zz'))).toEqual([]);
-    expect(problems(imposed('a'))).toEqual(['settled output with pending rules: value']);
+    expect(problems(imposed('lower', -1))).toEqual([]);
+    expect(problems(imposed('a', 0))).toEqual(['settled output with pending rules: value']);
+    expect(problems(imposed('zz', 0))).toEqual(['settled output with pending rules: value']);
+    expect(problems(imposed('pack:p', 0, 'pack'))).toContain(
+      'settled output with pending rules: value',
+    );
+  });
+
+  it('lists a rule with both output meanings once', () => {
+    const content = withPending({ type: 'number', combine: 'sum', status: 'undetermined' }, [1]);
+    content.pending = [
+      {
+        ...(content.pending as Entry[])[0],
+        output: 'value',
+        fired: false,
+        shortCircuits: ['value'],
+      },
+    ];
+    expect(problems(content)).toEqual([]);
+  });
+
+  it('feeds every short-circuit name as a cause', () => {
+    const content = traceProof({
+      output: {
+        type: 'number',
+        combine: 'sum',
+        status: 'undetermined',
+        contributors: [],
+        pending: ['s'],
+      },
+      outputs: [
+        {
+          name: 'other',
+          type: 'number',
+          combine: 'sum',
+          status: 'undetermined',
+          contributors: [],
+          pending: ['s'],
+        },
+      ],
+      rules: [{ id: 's' }],
+      pending: [
+        {
+          ruleId: 's',
+          reason: 'UNDETERMINED',
+          detail: 'carrier pending',
+          fired: false,
+          shortCircuits: ['other', 'value'],
+        },
+      ],
+    });
+    expect(problems(content)).toEqual([]);
   });
 
   it('verifies a short-circuit cause with and without rules', () => {
@@ -144,6 +243,161 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
     };
     const given = verifyProof(handSealed(withRule), { rules: [rule] });
     expect(withoutDefinitionChecks(given.issues)).toEqual(['unsigned']);
+  });
+
+  it('accepts an omitted or output-independent shortCircuits list, but cites unknown outputs', () => {
+    const base = traceProof({
+      output: { type: 'number', combine: 'sum', value: 1, contributors: ['A'], pending: ['X'] },
+      rules: [{ id: 'A' }, { id: 'X' }],
+      steps: [{ ruleId: 'A', contribution: 1 }],
+      pending: [
+        { ruleId: 'X', output: 'value', reason: 'UNDETERMINED', detail: 'd', fired: false },
+      ],
+    });
+    expect(problems(base)).toEqual(['settled output with pending rules: value']);
+    const omitted = traceProof({
+      output: { type: 'number', combine: 'sum', value: 1, contributors: ['A'], pending: ['X'] },
+      rules: [{ id: 'A' }, { id: 'X' }],
+      steps: [{ ruleId: 'A', contribution: 1 }],
+      pending: [
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'd',
+          fired: false,
+          shortCircuits: ['value'],
+        },
+      ],
+    });
+    expect(problems(omitted)).toEqual(['settled output with pending rules: value']);
+    const extra = traceProof({
+      output: { type: 'number', combine: 'sum', value: 1, contributors: ['A'] },
+      rules: [{ id: 'A' }, { id: 'X' }],
+      steps: [{ ruleId: 'A', contribution: 1 }],
+      pending: [
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'd',
+          fired: false,
+          shortCircuits: ['other'],
+        },
+      ],
+    });
+    expect(problems(extra)).toContain('cited output not listed: other');
+  });
+
+  it('feeds every named short-circuit output and keeps ordinary pending rules', () => {
+    const content: Content = {
+      ...outputProof({ type: 'boolean', combine: 'any', value: true, contributors: ['r0'] }, [
+        true,
+      ]),
+      outputs: [
+        {
+          ...(outputProof({ type: 'boolean', combine: 'any', value: true }, [true])
+            .outputs[0] as unknown as Entry),
+          name: 'value',
+        },
+        {
+          name: 'other',
+          type: 'boolean',
+          combine: 'any',
+          value: true,
+          contributors: ['r1'],
+          pending: ['x'],
+          status: 'determined',
+          salt: unsaltedSalt('outputs', 1),
+        },
+      ],
+      rules: [
+        {
+          id: 'r0',
+          version: 1,
+          checksum: 'b'.repeat(64),
+          ruleSet: 'local',
+          priority: 0,
+          salt: unsaltedSalt('rules', 0),
+        },
+        {
+          id: 'r1',
+          version: 1,
+          checksum: 'b'.repeat(64),
+          ruleSet: 'local',
+          priority: 0,
+          salt: unsaltedSalt('rules', 1),
+        },
+        {
+          id: 'x',
+          version: 1,
+          checksum: 'b'.repeat(64),
+          ruleSet: 'local',
+          priority: -1,
+          salt: unsaltedSalt('rules', 2),
+        },
+      ],
+      applied: [
+        ...(outputProof({ type: 'boolean', combine: 'any', value: true }, [true])
+          .applied as unknown as Entry[]),
+      ],
+      pending: [
+        {
+          ruleId: 's',
+          version: 1,
+          reason: 'UNDETERMINED',
+          detail: 'carrier pending',
+          missing: [],
+          fired: false,
+          shortCircuits: ['other', 'value'],
+          stratum: 0,
+          salt: unsaltedSalt('pending', 0),
+        },
+        {
+          ruleId: 'x',
+          version: 1,
+          output: 'other',
+          reason: 'UNDETERMINED',
+          detail: 'ordinary pending',
+          missing: [],
+          stratum: 0,
+          salt: unsaltedSalt('pending', 1),
+        },
+      ],
+      items: [],
+      skipped: [],
+      exceptions: [],
+      factsRead: [],
+      missingFacts: [],
+      readsUndeclared: [],
+    };
+    // The list is sorted and both outputs are cited, while the ordinary pending rule remains a
+    // pending cause after an imposed value is added by the short-circuit carrier.
+    expect(problems(content)).toContain('settled output with pending rules: other');
+  });
+
+  it('keeps an unknown standing conservative', () => {
+    const content = withPending({ type: 'number', combine: 'sum', value: 1 }, [1]);
+    content.rules = (content.rules as Entry[]).filter((rule) => rule.id === 'r0');
+    content.pending = [
+      {
+        ...(content.pending as Entry[])[0],
+        output: undefined,
+        fired: false,
+        shortCircuits: ['value'],
+      },
+    ];
+    content.exceptions = [
+      {
+        ruleId: 'r0',
+        version: 1,
+        kind: 'shortCircuit',
+        output: 'value',
+        affected: [],
+        status: 'determined',
+        stratum: 0,
+        salt: unsaltedSalt('exceptions', 0),
+      },
+    ];
+    expect(problems(content)).toContain('settled output with pending rules: value');
   });
 
   it('requires shortCircuits to be sorted and unique', () => {
