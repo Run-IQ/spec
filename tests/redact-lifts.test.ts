@@ -510,9 +510,9 @@ const LIFT_CASES: {
         output: { type: 'number', combine: 'sum', value: 0 },
         rules: [{ id: 'A' }, { id: 'X' }],
         skipped: [{ ruleId: 'A', output: 'value', reason: 'CONDITION_FALSE' }],
-        exceptions: [{ ruleId: 'X', kind: 'inhibit', affected: [{ ruleId: 'A' }] }],
+        exceptions: [{ ruleId: 'X', kind: 'inhibit', affected: [{ ruleId: 'A', version: 1 }] }],
       }),
-    message: 'affected rule not inhibited by X@1: A',
+    message: 'affected rule not inhibited by X@1: A@1',
     lifting: 'pending',
     unrelated: 'factsRead',
   },
@@ -634,6 +634,26 @@ describe('each lift, both ways (review of 9K1, I3)', () => {
       expect(lifted.lifted?.map((lift) => lift.check)).toContain(check);
     });
   }
+
+  it('lifts an affected citation with its version', () => {
+    const content = traceProof({
+      output: { type: 'number', combine: 'sum', value: 0 },
+      rules: [{ id: 'A', version: 1 }, { id: 'A', version: 2 }, { id: 'X' }],
+      skipped: [{ ruleId: 'A', version: 1, output: 'value', reason: 'CONDITION_FALSE' }],
+      exceptions: [
+        {
+          ruleId: 'X',
+          kind: 'inhibit',
+          affected: [{ ruleId: 'A', version: 1 }],
+        },
+      ],
+    });
+    const message = 'affected rule not inhibited by X@1: A@1';
+    expect(verifyProof(handSealed(content)).issues).toContain(message);
+    const lifted = verifyProof(forged(content, 'pending'));
+    expect(lifted.issues).not.toContain(message);
+    expect(lifted.lifted?.map((lift) => lift.check)).toContain('rules an exception affected');
+  });
 
   it('a section a check reads, redacted, names the check only when it found a problem', () => {
     // A marker in exceptions of a proof the exceptions explain nothing in: nothing is lifted.

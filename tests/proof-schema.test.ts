@@ -163,7 +163,9 @@ describe('each text pattern of the proof schema matches its validator exactly', 
     );
     expect(agree(texts, (v) => entryWith('applied', 0, { subject: v }))).toBe(43);
     agree(texts, (v) => entryWith('items', 0, { subject: v }));
-    agree(texts, (v) => entryWith('exceptions', 0, { affected: [{ ruleId: 'r2', subject: v }] }));
+    agree(texts, (v) =>
+      entryWith('exceptions', 0, { affected: [{ ruleId: 'r2', version: 2, subject: v }] }),
+    );
   }, 30_000);
 
   it('a time segment: real days, the first before the second, only for the validator', () => {
@@ -198,7 +200,7 @@ describe('each text pattern of the proof schema matches its validator exactly', 
 
   it('a cited rule and an output name: every string of up to 3 of a, :, local, ., $, Z, -', () => {
     const texts = ['', ...stringsOf(['a', ':', 'local', '.', '$', 'Z', '-'], 3)];
-    agree(texts, (v) => entryWith('exceptions', 0, { affected: [{ ruleId: v }] }));
+    agree(texts, (v) => entryWith('exceptions', 0, { affected: [{ ruleId: v, version: 2 }] }));
     agree(texts, (v) => entryWith('readsUndeclared', 0, { ruleId: v }));
     agree(texts, (v) => proofWith({ requested: [v] }));
     agree(texts, (v) => proofWith({ strata: [[v]] }));

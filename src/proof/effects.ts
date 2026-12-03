@@ -181,7 +181,7 @@ interface Group {
   /** True once a decision they produced is found under the node. */
   produced: boolean;
   /** Each exception (its index) and affected entry. */
-  entries: [number, { ruleId: string; subject?: string }][];
+  entries: [number, { ruleId: string; version: number; subject?: string }][];
 }
 
 /** A node of the subjects one rule is affected at; the root, the rule without subject. */
@@ -218,7 +218,7 @@ function groupOf(decision: Decision, imposed: ReadonlySet<string>): string[] {
 
 /**
  * Internal: the exceptions against the decisions they produced (D-7, D-21, R15-R18). An
- * affected entry `{ ruleId, subject? }` reaches the instances of the rule at its subject or
+ * affected entry `{ ruleId, version, subject? }` reaches the instances of the rule at its subject or
  * under it, every instance without subject. An inhibition produces the exclusions `INHIBITED`
  * of the rules it affects, a short circuit their exclusions `SHORT_CIRCUITED` from its output,
  * a substitution their later decisions (`groupOf`). The exceptions of a discarded carrier
@@ -283,8 +283,9 @@ export function exceptionProblems(
         : exception.kind;
     for (let idx120 = 0, list120 = exception.affected; idx120 < list120.length; idx120++) {
       const affected = list120[idx120] as (typeof list120)[number];
-      let node: Node = mapGet(tries, affected.ruleId) ?? newNode();
-      mapSet(tries, affected.ruleId, node);
+      const key = ruleKey(affected);
+      let node: Node = mapGet(tries, key) ?? newNode();
+      mapSet(tries, key, node);
       for (
         let idx121 = 0,
           list121 = affected.subject === undefined ? [] : parsePointer(affected.subject);
@@ -330,7 +331,7 @@ export function exceptionProblems(
       }
       if (hasOwnKey(decision, 'model') && mapHas(node.groups, 'inhibit')) inhibited = true;
     };
-    let node = mapGet(tries, decision.ruleId);
+    let node = mapGet(tries, ruleKey(decision));
     if (node !== undefined) visit(node);
     for (
       let idx124 = 0,
@@ -393,9 +394,8 @@ export function exceptionProblems(
         const affected = tuple1034[1];
         const exception = p.exceptions[index];
         if (exception === undefined) continue;
-        const at = affected.subject === undefined ? '' : ` at ${affected.subject}`;
         const by = citeName(instanceKey(exception));
-        const rule = citeName(affected.ruleId + at);
+        const rule = citeName(instanceKey(affected));
         arrayPush(unproduced, [
           index,
           `affected rule not ${VERB[exception.kind]} by ${by}: ${rule}`,

@@ -41,7 +41,7 @@ function inhibited(n: number): ProofView {
       ruleId: 'x',
       version: 1,
       kind: 'inhibit',
-      affected: ids.map((ruleId) => ({ ruleId })),
+      affected: ids.map((ruleId) => ({ ruleId, version: 1 })),
       status: 'determined',
       stratum: 0,
       salt,

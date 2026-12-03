@@ -53,7 +53,12 @@ describe('a substitution produced every later decision of its rules (D-8, D-22)'
       rules: [{ id: 'R' }, { id: 'R', version: 2 }, { id: 'X' }],
       steps: [{ ruleId: 'R', version: 2, contribution: 1, status: 'provisional' }],
       skipped: [{ ruleId: 'R', output: 'value', reason: 'INACTIVE_DATE' }],
-      exceptions: [substitution('provisional')],
+      exceptions: [
+        {
+          ...substitution('provisional'),
+          affected: [{ ruleId: 'R', version: 2 }],
+        },
+      ],
       provisional: true,
     };
     trace.output = { ...trace.output, status: 'provisional' };
@@ -332,7 +337,7 @@ describe('a conflict on an output from a tie the proof shows (D-7)', () => {
     expect(problems(traceProof(discarded('conflict', [{ ruleId: 'T' }])))).toEqual([
       STRONGER,
       'inhibited rule applied: T@1',
-      'affected rule not inhibited by C@1: T',
+      'affected rule not inhibited by C@1: T@1',
     ]);
     const trace = discarded('conflict');
     trace.exceptions = (trace.exceptions ?? []).map((e) =>

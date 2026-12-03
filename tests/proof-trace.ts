@@ -69,9 +69,13 @@ const salt = (section: string, list: Entry[]): Entry[] =>
 /** The proof content of `trace`, unsealed. */
 export function traceProof(trace: Trace): Content {
   const main: Entry = { name: 'value', status: 'determined', contributors: [], pending: [] };
-  const outputs = [{ ...main, ...trace.output }, ...(trace.outputs ?? [])].sort((a, b) =>
-    byText(text(a.name), text(b.name)),
-  );
+  const outputs = [{ ...main, ...trace.output }, ...(trace.outputs ?? [])]
+    .map((output) =>
+      output.selected === undefined
+        ? output
+        : { ...output, selected: { version: 1, ...output.selected } },
+    )
+    .sort((a, b) => byText(text(a.name), text(b.name)));
   const name = text(outputs.find((o) => o.name === (trace.output.name ?? 'value'))?.name);
   const rules = trace.rules
     .map((rule) => ({
@@ -106,7 +110,16 @@ export function traceProof(trace: Trace): Content {
     pending: salt('pending', sorted(trace.pending, waiting)),
     exceptions: salt(
       'exceptions',
-      (trace.exceptions ?? []).map((entry) => ({ version: 1, ...skip, ...entry })),
+      (trace.exceptions ?? []).map((entry) => ({
+        version: 1,
+        ...skip,
+        ...entry,
+        affected:
+          (entry.affected as Entry[] | undefined)?.map((affected) => ({
+            version: 1,
+            ...affected,
+          })) ?? [],
+      })),
     ),
     factsRead: trace.provisional === true ? salt('factsRead', [PROPOSED]) : [],
     missingFacts: [],

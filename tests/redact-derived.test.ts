@@ -413,10 +413,12 @@ describe('each site computed from the ties, in its sections (round 5, mutants)',
 
   it('a rule a short circuit affected, decided nowhere: the standings of the tie', () => {
     const trace = tie();
-    trace.skipped = trace.skipped!.filter((skip) => skip.ruleId !== 'A');
+    trace.skipped = trace.skipped!.map((skip) =>
+      skip.ruleId === 'A' ? { ...skip, reason: 'CONDITION_FALSE' } : skip,
+    );
     liftedBy(
       traceProof(trace),
-      'affected rule not short-circuited by X@1: A',
+      'affected rule not short-circuited by X@1: A@1',
       'rules an exception affected',
       ['rules'],
     );

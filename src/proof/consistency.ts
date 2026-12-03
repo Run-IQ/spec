@@ -275,13 +275,18 @@ function forEachUnresolved(
       const id = list1055[idx1055] as (typeof list1055)[number];
       cite(id);
     }
-    if (entry.selected !== undefined) cite(entry.selected.ruleId);
+    if (entry.selected !== undefined) citeVersioned(entry.selected);
   }
   for (let idx1056 = 0, list1056 = p.exceptions; idx1056 < list1056.length; idx1056++) {
     const exception = list1056[idx1056] as (typeof list1056)[number];
     for (let idx1057 = 0, list1057 = exception.affected; idx1057 < list1057.length; idx1057++) {
-      const { ruleId } = list1057[idx1057] as (typeof list1057)[number];
-      cite(ruleId);
+      citeVersioned(list1057[idx1057] as (typeof list1057)[number]);
+    }
+  }
+  function citeVersioned(entry: { ruleId: string; version: number }): void {
+    const key = `${entry.ruleId}@${entry.version}`;
+    if (!setHas(keys, key) && !report.stop()) {
+      report.rule(citeName(key), { id: entry.ruleId, version: entry.version });
     }
   }
   const output = (name: string | undefined): void => {
@@ -647,12 +652,12 @@ function innerOrderProblems(p: ProofView): string[] {
       issues,
       sortProblems(
         affected,
-        (a, b) => byText(a.ruleId, b.ruleId) || bySubject(a.subject, b.subject),
+        (a, b) =>
+          byText(a.ruleId, b.ruleId) || a.version - b.version || bySubject(a.subject, b.subject),
         (j) => `${at} not sorted at ${j}`,
         (j) => {
           const entry = affected[j];
-          const subject = entry?.subject === undefined ? '' : ` at ${entry.subject}`;
-          return `${at} repeats ${citeName(`${entry?.ruleId ?? ''}${subject}`)}`;
+          return `${at} repeats ${citeName(entry === undefined ? '' : instanceKey(entry))}`;
         },
       ),
     );

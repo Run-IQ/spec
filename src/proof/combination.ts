@@ -456,5 +456,9 @@ function selectedStep(
 }
 
 function sameStep(selected: ProofSelection, step: ProofStep): boolean {
-  return selected.ruleId === step.ruleId && selected.subject === step.subject;
+  return (
+    selected.ruleId === step.ruleId &&
+    selected.version === step.version &&
+    selected.subject === step.subject
+  );
 }

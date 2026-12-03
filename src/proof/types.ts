@@ -113,6 +113,7 @@ export interface ProofBounds {
 /** The contribution a `max`, `min` or `highestPriority` output took its value from (D-27). */
 export interface ProofSelection {
   ruleId: string;
+  version: number;
   subject?: Subject;
 }
 
@@ -257,7 +258,7 @@ export interface ProofException {
    * imposed. Present for a `shortCircuit` only.
    */
   output?: string;
-  affected: Array<{ ruleId: string; subject?: Subject }>;
+  affected: Array<{ ruleId: string; version: number; subject?: Subject }>;
   status: SettledStatus;
   /** The index in `strata` of the stratum its carrier rule was evaluated in. */
   stratum: number;

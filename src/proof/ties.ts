@@ -105,7 +105,14 @@ interface Node {
 
 const newNode = (): Node => ({ children: new NativeMap(), marked: false, below: false });
 
-/** Marked rule instances, by rule id and subject; the queries are by subject prefix. */
+type ScopedEntry = { ruleId: string; version?: number; subject?: string };
+
+const scopeKey = (entry: ScopedEntry): string =>
+  entry.version === undefined
+    ? entry.ruleId
+    : ruleKey(entry as { ruleId: string; version: number });
+
+/** Marked rule instances, by rule id, version and subject; the queries are by subject prefix. */
 export class Scope {
   private readonly roots = new NativeMap<string, Node>();
   private created = 0;
@@ -115,12 +122,13 @@ export class Scope {
     return this.created;
   }
 
-  mark(entry: { ruleId: string; subject?: string }): void {
-    let root = mapGet(this.roots, entry.ruleId);
+  mark(entry: ScopedEntry): void {
+    const key = scopeKey(entry);
+    let root = mapGet(this.roots, key);
     if (root === undefined) {
       root = newNode();
       this.created++;
-      mapSet(this.roots, entry.ruleId, root);
+      mapSet(this.roots, key, root);
     }
     let node: Node = root;
     node.below = true;
@@ -139,8 +147,8 @@ export class Scope {
   }
 
   /** True when a marked entry is at `entry`'s subject or above it (it covers `entry`). */
-  covers(entry: { ruleId: string; subject?: string }): boolean {
-    let node = mapGet(this.roots, entry.ruleId);
+  covers(entry: ScopedEntry): boolean {
+    let node = mapGet(this.roots, scopeKey(entry));
     if (node?.marked === true) return true;
     for (let idx110 = 0, list110 = segmentsOf(entry.subject); idx110 < list110.length; idx110++) {
       const segment = list110[idx110] as (typeof list110)[number];
@@ -152,8 +160,8 @@ export class Scope {
   }
 
   /** True when a marked entry is at `entry`'s subject or below it (`entry` covers it). */
-  within(entry: { ruleId: string; subject?: string }): boolean {
-    let node = mapGet(this.roots, entry.ruleId);
+  within(entry: ScopedEntry): boolean {
+    let node = mapGet(this.roots, scopeKey(entry));
     for (
       let idx1025 = 0, list1025 = segmentsOf(entry.subject);
       idx1025 < list1025.length;

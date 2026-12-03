@@ -124,7 +124,7 @@ function unsignedProof(rule: RuleDefinitionInput, value: JsonValue, contribution
         value,
         contributors: ['r1'],
         pending: [],
-        ...(Array.isArray(value) ? {} : { selected: { ruleId: 'r1' } }),
+        ...(Array.isArray(value) ? {} : { selected: { ruleId: 'r1', version: 1 } }),
         salt: unsaltedSalt('outputs', 0),
       },
     ],

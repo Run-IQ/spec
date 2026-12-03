@@ -247,6 +247,8 @@ The JSON schema `@run-iq/spec/schema/rule-definition.schema.json` (draft 2020-12
 
 A proof records one decision without its input: the digest of the input, the rules received with their checksums, the engine and plugin versions, the outputs, and the trace (rules applied, rules skipped, rules pending, exceptions, facts read). `@run-iq/core` builds it; `verifyProof` checks it without running anything.
 
+Rule references that identify one version are explicit. An output `selected` reference and every `exceptions[].affected` reference carry both `ruleId` and a positive-integer `version`, for example `{ ruleId: 'shipping-fee', version: 1 }`. Contributor and pending lists remain id-only because they describe contribution order across the listed rule versions.
+
 ```js
 import {
   computeInputDigest,
