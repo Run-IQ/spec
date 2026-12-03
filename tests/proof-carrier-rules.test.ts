@@ -173,26 +173,35 @@ describe('given the rules, a pending carrier selects its pending targets', () =>
     ]);
   });
 
-  it('accepts an unqualified short-circuit record for a pack carrier', () => {
+  it('refuses a pack carrier exception recorded on the local output', () => {
     const carrier = rule('X', {
       ruleSet: 'pack',
       model: '@run-iq/exception',
       exceptions: [{ kind: 'shortCircuit', output: 'value', value: 0 }],
     });
-    const proof = traceProof({
-      output: { name: 'pack:value', type: 'number', combine: 'sum', status: 'undetermined' },
-      ruleSets: [
-        { kind: 'pack', id: 'pack', version: '1', digest: 'c'.repeat(64) },
-        { kind: 'local' },
-      ],
-      rules: [{ id: 'pack:X' }],
-      pending: [{ ruleId: 'X', reason: 'UNDETERMINED', detail: 'x', fired: true }],
-      exceptions: [{ ruleId: 'X', kind: 'shortCircuit', output: 'value', affected: [] }],
-    }) as unknown as ProofView;
-    const definitions = new Map([['X@1', normalizeRuleDefinition(carrier)]]);
-    const found: string[] = [];
-    carrierRuleFindings(proof, definitions, contextOf(proof), (message) => found.push(message));
-    expect(found).toEqual([]);
+    const content = (output: string) => {
+      const proof = traceProof({
+        output: { name: 'pack:value', type: 'number', combine: 'sum', status: 'undetermined' },
+        ruleSets: [
+          { kind: 'pack', id: 'pack', version: '1', digest: 'c'.repeat(64) },
+          { kind: 'local' },
+        ],
+        rules: [{ id: 'pack:X' }],
+        pending: [{ ruleId: 'pack:X', reason: 'UNDETERMINED', detail: 'x', fired: true }],
+        exceptions: [{ ruleId: 'pack:X', kind: 'shortCircuit', output, affected: [] }],
+      });
+      (proof.rules as Entry[])[0]!.checksum = computeRuleChecksum(carrier);
+      return handSealed(proof);
+    };
+    const message = 'carrier exceptions differ from its definition: pack:X@1';
+    const local = withoutDefinitionChecks(
+      verifyProof(content('value'), { rules: [carrier] }).issues,
+    );
+    const qualified = withoutDefinitionChecks(
+      verifyProof(content('pack:value'), { rules: [carrier] }).issues,
+    );
+    expect(local).toContain(message);
+    expect(qualified).not.toContain(message);
   });
 
   it('does not let substitution select a target of the exception model', () => {

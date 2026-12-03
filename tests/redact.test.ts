@@ -717,3 +717,78 @@ describe('the schema of a redacted entry', () => {
     ]);
   });
 });
+
+function carrierRedactionProofs(n: number): {
+  proof: Record<string, unknown>;
+  definitions: RuleDefinitionInput[];
+} {
+  const ids = Array.from({ length: n }, (_, i) => 'A' + String(i).padStart(6, '0'));
+  const definitions: RuleDefinitionInput[] = [
+    ...ids.map((id) => ({
+      id,
+      version: 1,
+      model: 'M',
+      params: {},
+      priority: 0,
+      effectiveFrom: '2025-01-01',
+    })),
+    {
+      id: 'X',
+      version: 1,
+      model: '@run-iq/exception',
+      params: {},
+      priority: 1,
+      effectiveFrom: '2025-01-01',
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 1 }],
+    },
+  ];
+  const proof = traceProof({
+    output: {
+      type: 'number',
+      combine: 'sum',
+      status: 'undetermined',
+      contributors: [],
+      pending: ['X', ...ids],
+    },
+    rules: definitions.map((definition) => ({ id: definition.id, priority: definition.priority })),
+    pending: [
+      ...ids.map((id) => ({
+        ruleId: id,
+        output: 'value',
+        reason: 'PENDING_CARRIER',
+        detail: 'x',
+        carrier: { ruleId: 'X', version: 1 },
+      })),
+      { ruleId: 'X', reason: 'UNDETERMINED', detail: 'x', fired: false, shortCircuits: ['value'] },
+    ],
+  });
+  for (const entry of proof.rules as Entry[]) {
+    const definition = definitions.find((candidate) => candidate.id === String(entry.id));
+    if (definition !== undefined) entry.checksum = computeRuleChecksum(definition);
+  }
+  return { proof, definitions };
+}
+
+it('redaction: hiding the carrier lifts the carrier-selection check only', () => {
+  const { proof, definitions } = carrierRedactionProofs(1);
+  const sealed = sealProof({ ...unsalted(proof), inputSalted: true }, SEED);
+  expect(verifyProof(sealed, { rules: definitions }).status).not.toBe('invalid');
+
+  const carrierIndex = sealed.pending.findIndex(
+    (entry) => !('redacted' in entry) && entry.ruleId === 'X',
+  );
+  expect(carrierIndex).toBe(1);
+  const hiddenCarrier = redactProof(
+    sealed,
+    (section, index) => section === 'pending' && index === carrierIndex,
+  );
+  const lifted = verifyProof(hiddenCarrier, { rules: definitions });
+  expect(lifted.status).not.toBe('invalid');
+  expect(lifted.issues).toContain('check lifted: carrier selects its target (pending redacted)');
+
+  const hiddenTarget = redactProof(
+    sealed,
+    (section, index) => section === 'pending' && index === 0,
+  );
+  expect(verifyProof(hiddenTarget, { rules: definitions }).status).not.toBe('invalid');
+});

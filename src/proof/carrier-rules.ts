@@ -562,14 +562,7 @@ function recordedExceptions(
     const exception = list228[idx228] as (typeof list228)[number];
     const key = instanceKey(exception);
     const list = mapGet(records, key) ?? [];
-    const definition = mapGet(definitions, ruleKey(exception));
-    const output =
-      exception.kind === 'shortCircuit' &&
-      definition !== undefined &&
-      exception.output !== undefined
-        ? qualifiedFrom(definition.ruleSet ?? LOCAL_RULE_SET, exception.output)
-        : exception.output;
-    arrayPush(list, signature(exception.kind, output));
+    arrayPush(list, signature(exception.kind, exception.output));
     mapSet(records, key, list);
   }
   const omitted = new NativeSet<string>();
