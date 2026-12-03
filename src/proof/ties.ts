@@ -14,6 +14,7 @@ import {
   arrayForEach,
   arrayPush,
   arraySome,
+  hasOwnKey,
   mapGet,
   mapHas,
   mapSet,
@@ -105,12 +106,15 @@ interface Node {
 
 const newNode = (): Node => ({ children: new NativeMap(), marked: false, below: false });
 
-type ScopedEntry = { ruleId: string; version?: number; subject?: string };
+type UnversionedScopeEntry = { ruleId: string; subject?: string };
+type VersionedScopeEntry = { ruleId: string; version: number; subject?: string };
+type ScopedEntry = UnversionedScopeEntry | VersionedScopeEntry;
 
-const scopeKey = (entry: ScopedEntry): string =>
-  entry.version === undefined
-    ? entry.ruleId
-    : ruleKey(entry as { ruleId: string; version: number });
+function scopeKey(entry: UnversionedScopeEntry): string;
+function scopeKey(entry: VersionedScopeEntry): string;
+function scopeKey(entry: ScopedEntry): string {
+  return hasOwnKey(entry, 'version') ? ruleKey(entry) : entry.ruleId;
+}
 
 /** Marked rule instances, by rule id, version and subject; the queries are by subject prefix. */
 export class Scope {

@@ -134,8 +134,13 @@ function scaledProof(order: Order): ProofView {
 }
 
 it('checks 100k decisions and 1k two-version exceptions in four orders', () => {
+  const started = performance.now();
   for (const order of orders) {
     const proof = sealProof(unsalted(scaledProof(order)));
     expect(verifyProof(proof).status).toBe('consistent');
   }
+  const elapsed = performance.now() - started;
+  expect(elapsed, `x2 scale measured ${Math.round(elapsed)}ms (bound 120000ms)`).toBeLessThan(
+    120_000,
+  );
 }, 1_800_000);

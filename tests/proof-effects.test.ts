@@ -36,6 +36,74 @@ describe('an exception affects the decisions it produced only (I3)', () => {
     ]);
   });
 
+  const versionedEffect = (
+    kind: 'inhibit' | 'shortCircuit' | 'substitute',
+    swapped: boolean,
+  ): Trace => {
+    const target = swapped ? 1 : 2;
+    const other = swapped ? 2 : 1;
+    if (kind === 'inhibit') {
+      return {
+        output: { type: 'number', combine: 'sum', value: 1, contributors: ['R'] },
+        rules: [{ id: 'R', version: 1 }, { id: 'R', version: 2 }, { id: 'X' }],
+        steps: [{ ruleId: 'R', version: other, contribution: 1 }],
+        skipped: [{ ruleId: 'R', version: target, output: 'value', reason: 'INHIBITED' }],
+        exceptions: [{ ruleId: 'X', kind, affected: [{ ruleId: 'R', version: 2 }] }],
+      };
+    }
+    if (kind === 'shortCircuit') {
+      return {
+        output: { type: 'number', combine: 'sum', value: 1, contributors: ['X'] },
+        rules: [{ id: 'R', version: 1 }, { id: 'R', version: 2 }, { id: 'X' }],
+        steps: [{ ruleId: 'X', contribution: 1 }],
+        skipped: [
+          {
+            ruleId: 'R',
+            version: target,
+            output: 'value',
+            reason: 'SHORT_CIRCUITED',
+          },
+          { ruleId: 'R', version: other, output: 'value', reason: 'INACTIVE_DATE' },
+        ],
+        exceptions: [
+          { ruleId: 'X', kind, output: 'value', affected: [{ ruleId: 'R', version: 2 }] },
+        ],
+      };
+    }
+    return {
+      output: { type: 'number', combine: 'sum', status: 'undetermined', pending: ['R'] },
+      rules: [{ id: 'R', version: 1 }, { id: 'R', version: 2 }, { id: 'X' }],
+      skipped: [
+        {
+          ruleId: 'R',
+          version: swapped ? 2 : 1,
+          output: 'value',
+          reason: 'INACTIVE_DATE',
+        },
+      ],
+      pending: [
+        {
+          ruleId: 'R',
+          version: swapped ? 1 : 2,
+          output: 'value',
+          reason: 'UNDETERMINED',
+          detail: 'wait',
+        },
+      ],
+      exceptions: [{ ruleId: 'X', kind, affected: [{ ruleId: 'R', version: 2 }] }],
+    };
+  };
+
+  it.each(['inhibit', 'shortCircuit', 'substitute'] as const)(
+    '%s reaches only the affected version',
+    (kind) => {
+      expect(problems(traceProof(versionedEffect(kind, false)))).toEqual([]);
+      expect(problems(traceProof(versionedEffect(kind, true)))).toContain(
+        `affected rule not ${kind === 'shortCircuit' ? 'short-circuited' : kind === 'inhibit' ? 'inhibited' : 'substituted'} by X@1: R@2`,
+      );
+    },
+  );
+
   it('does not let an affected version reach another version of the same id', () => {
     const trace: Trace = {
       output: { type: 'number', combine: 'sum', value: 1, contributors: ['R'] },

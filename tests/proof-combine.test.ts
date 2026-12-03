@@ -147,6 +147,103 @@ describe('the review cases of 9I: a value that does not follow from its contribu
     expect(traceProblems(traceProof(trace))).toEqual([SELECTED_OFF]);
   });
 
+  it.each(['min', 'highestPriority'] as const)('%s names the selected version', (combine) => {
+    const trace: Trace = {
+      output: {
+        type: 'number',
+        combine,
+        value: 2,
+        contributors: ['R'],
+        selected: { ruleId: 'R', version: 2 },
+      },
+      rules: [
+        { id: 'R', version: 1, priority: combine === 'highestPriority' ? 1 : 0 },
+        { id: 'R', version: 2, priority: combine === 'highestPriority' ? 2 : 0 },
+      ],
+      steps: [
+        { ruleId: 'R', version: 1, contribution: combine === 'min' ? 3 : 2 },
+        { ruleId: 'R', version: 2, contribution: 2 },
+      ],
+    };
+    expect(traceProblems(traceProof(trace))).toEqual([]);
+    expect(
+      traceProblems(
+        traceProof({
+          ...trace,
+          output: { ...trace.output, selected: { ruleId: 'R', version: 1 } },
+        }),
+      ),
+    ).toEqual([SELECTED_OFF]);
+  });
+
+  it('equal extreme values select the first version in contribution order', () => {
+    const trace: Trace = {
+      output: {
+        type: 'number',
+        combine: 'max',
+        value: 2,
+        contributors: ['R'],
+        selected: { ruleId: 'R', version: 1 },
+      },
+      rules: [
+        { id: 'R', version: 1 },
+        { id: 'R', version: 2 },
+      ],
+      steps: [
+        { ruleId: 'R', version: 1, contribution: 2 },
+        { ruleId: 'R', version: 2, contribution: 2 },
+      ],
+    };
+    expect(traceProblems(traceProof(trace))).toEqual([]);
+    expect(
+      traceProblems(
+        traceProof({
+          ...trace,
+          output: { ...trace.output, selected: { ruleId: 'R', version: 2 } },
+        }),
+      ),
+    ).toEqual([SELECTED_OFF]);
+  });
+
+  it('selects the exact version for an item too', () => {
+    const trace: Trace = {
+      output: { name: 'value', type: 'number', combine: 'min', per: '/e' },
+      rules: [
+        { id: 'R', version: 1 },
+        { id: 'R', version: 2 },
+      ],
+      steps: [
+        { ruleId: 'R', version: 1, subject: '/e/@1', contribution: 2 },
+        { ruleId: 'R', version: 2, subject: '/e/@1', contribution: 3 },
+      ],
+      items: [
+        {
+          output: 'value',
+          subject: '/e/@1',
+          status: 'determined',
+          value: 2,
+          contributors: ['R'],
+          pending: [],
+          selected: { ruleId: 'R', version: 1, subject: '/e/@1' },
+        },
+      ],
+    };
+    expect(traceProblems(traceProof(trace))).toEqual([]);
+    expect(
+      traceProblems(
+        traceProof({
+          ...trace,
+          items: [
+            {
+              ...trace.items![0],
+              selected: { ruleId: 'R', version: 2, subject: '/e/@1' },
+            },
+          ],
+        }),
+      ),
+    ).toContain('selected does not match the value: value at /e/@1');
+  });
+
   it('a count of 5 with a single true contribution', () => {
     const output = { type: 'number', combine: 'count', value: 5 };
     expect(problems({ output, contributions: [true] })).toEqual([NOT_FOLLOWING]);
