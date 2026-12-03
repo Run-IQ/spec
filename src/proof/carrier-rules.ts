@@ -1,7 +1,7 @@
 import { DEFAULT_OUTPUT } from '../decision/output.js';
 import { citeName } from '../errors.js';
 import type { RuleDefinition } from '../rule/definition.js';
-import { matchesSelector } from '../rule/exceptions.js';
+import { EXCEPTION_MODEL, matchesSelector } from '../rule/exceptions.js';
 import type { RuleSelector } from '../rule/exceptions.js';
 import { LOCAL_RULE_SET, qualifiedFrom, qualifyName } from '../rule/ruleSet.js';
 import type { Context } from './combination.js';
@@ -36,6 +36,7 @@ import {
   objectKeys,
   setAdd,
   setHas,
+  setOf,
   setValuesArray,
   stringCharCodeAt,
 } from '../intrinsics.js';
@@ -57,16 +58,21 @@ const selected = (definition: RuleDefinition) => ({
 });
 
 /** The `inhibit` and `substitute` selectors of `carrier` (D-21): those that select rules. */
-const selectorsOf = (carrier: RuleDefinition): RuleSelector[] =>
+const selectorsOf = (carrier: RuleDefinition, targetModel?: string): RuleSelector[] =>
   arrayFlatMap(carrier.exceptions ?? [], (exception) =>
-    exception.kind === 'shortCircuit' ? [] : [exception.targets],
+    exception.kind === 'shortCircuit' ||
+    (exception.kind === 'substitute' && targetModel === EXCEPTION_MODEL)
+      ? []
+      : [exception.targets],
   );
 
 /** True when an `inhibit` or `substitute` of `carrier` selects `target` (D-21, D-37). */
 function selects(carrier: RuleDefinition, target: RuleDefinition): boolean {
   const own = carrier.ruleSet ?? LOCAL_RULE_SET;
   const rule = selected(target);
-  return arraySome(selectorsOf(carrier), (selector) => matchesSelector(rule, selector, own));
+  return arraySome(selectorsOf(carrier, target.model), (selector) =>
+    matchesSelector(rule, selector, own),
+  );
 }
 
 /**
@@ -171,9 +177,16 @@ function definedSignatures(definition: RuleDefinition): string[] {
 function definedShortCircuits(definition: RuleDefinition): string[] {
   const own = definition.ruleSet ?? LOCAL_RULE_SET;
   return arraySort(
-    arrayMap(
-      arrayFilter(definition.exceptions ?? [], (exception) => exception.kind === 'shortCircuit'),
-      (exception) => qualifiedFrom(own, exception.output),
+    setValuesArray(
+      setOf(
+        arrayMap(
+          arrayFilter(
+            definition.exceptions ?? [],
+            (exception) => exception.kind === 'shortCircuit',
+          ),
+          (exception) => qualifiedFrom(own, exception.output),
+        ),
+      ),
     ),
   );
 }
@@ -316,8 +329,10 @@ function selectedBy(
 ): Set<string> {
   const own = carrier.ruleSet ?? LOCAL_RULE_SET;
   const chosen = new NativeSet<string>();
-  for (let idx215 = 0, list215 = selectorsOf(carrier); idx215 < list215.length; idx215++) {
-    const selector = list215[idx215] as (typeof list215)[number];
+  for (let idx215 = 0, list215 = carrier.exceptions ?? []; idx215 < list215.length; idx215++) {
+    const exception = list215[idx215] as (typeof list215)[number];
+    if (exception.kind === 'shortCircuit') continue;
+    const selector = exception.targets;
     for (
       let idx216 = 0, list216 = index.candidates(selector, own);
       idx216 < list216.length;
@@ -326,7 +341,11 @@ function selectedBy(
       const target = list216[idx216] as (typeof list216)[number];
       const definition = mapGet(targets, target);
       if (target === key || setHas(chosen, target) || definition === undefined) continue;
-      if (matchesSelector(selected(definition), selector, own)) setAdd(chosen, target);
+      if (
+        (exception.kind !== 'substitute' || definition.model !== EXCEPTION_MODEL) &&
+        matchesSelector(selected(definition), selector, own)
+      )
+        setAdd(chosen, target);
     }
   }
   return chosen;
@@ -543,7 +562,14 @@ function recordedExceptions(
     const exception = list228[idx228] as (typeof list228)[number];
     const key = instanceKey(exception);
     const list = mapGet(records, key) ?? [];
-    arrayPush(list, signature(exception.kind, exception.output));
+    const definition = mapGet(definitions, ruleKey(exception));
+    const output =
+      exception.kind === 'shortCircuit' &&
+      definition !== undefined &&
+      exception.output !== undefined
+        ? qualifiedFrom(definition.ruleSet ?? LOCAL_RULE_SET, exception.output)
+        : exception.output;
+    arrayPush(list, signature(exception.kind, output));
     mapSet(records, key, list);
   }
   const omitted = new NativeSet<string>();

@@ -3,6 +3,7 @@ import { computeRuleChecksum, normalizeRuleDefinition, verifyProof } from '../sr
 import type { RuleDefinition, RuleDefinitionInput } from '../src/index.js';
 import { carrierRuleFindings } from '../src/proof/carrier-rules.js';
 import { contextOf } from '../src/proof/consistency.js';
+import { hiddenSections, unexplained } from '../src/proof/lifts.js';
 import type { ProofView } from '../src/proof/types.js';
 import { handSealed } from './helpers.js';
 import type { Entry } from './proof-builders.js';
@@ -123,6 +124,178 @@ describe('given the rules, a pending carrier selects its pending targets', () =>
     expect(issues(differentSubject, [rule('T'), carrier])).toContain(
       'carrier does not select its target: T@1 at /a',
     );
+  });
+
+  it('accepts carrier links for distinct pending instances', () => {
+    const carrier = rule('X', {
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 0 }],
+    });
+    const trace: Trace = {
+      output: { type: 'number', combine: 'sum', status: 'undetermined', pending: ['A', 'X'] },
+      rules: [{ id: 'A' }, { id: 'X' }],
+      pending: [
+        {
+          ruleId: 'A',
+          subject: '/a',
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          carrier: { ruleId: 'X', version: 1, subject: '/a' },
+        },
+        {
+          ruleId: 'A',
+          subject: '/b',
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          carrier: { ruleId: 'X', version: 1, subject: '/b' },
+        },
+        { ...root, ruleId: 'X', subject: '/a', shortCircuits: ['value'] },
+        { ...root, ruleId: 'X', subject: '/b', shortCircuits: ['value'] },
+      ],
+    };
+    expect(issues(trace, [rule('A'), carrier])).toEqual(['unsigned']);
+  });
+
+  it('refuses a short-circuited substitute carrier without an exception record', () => {
+    const trace: Trace = {
+      output: { type: 'number', combine: 'sum', value: 0 },
+      rules: [{ id: 'X' }],
+      skipped: [{ ruleId: 'X', output: 'value', reason: 'SHORT_CIRCUITED' }],
+    };
+    const substitute = rule('X', {
+      exceptions: [{ kind: 'substitute', targets: { ids: ['T'] }, params: {} }],
+    });
+    expect(issues(trace, [substitute])).toEqual([
+      'short-circuited without an exception: X@1',
+      'unsigned',
+      'carrier exceptions differ from its definition: X@1',
+    ]);
+  });
+
+  it('accepts an unqualified short-circuit record for a pack carrier', () => {
+    const carrier = rule('X', {
+      ruleSet: 'pack',
+      model: '@run-iq/exception',
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 0 }],
+    });
+    const proof = traceProof({
+      output: { name: 'pack:value', type: 'number', combine: 'sum', status: 'undetermined' },
+      ruleSets: [
+        { kind: 'pack', id: 'pack', version: '1', digest: 'c'.repeat(64) },
+        { kind: 'local' },
+      ],
+      rules: [{ id: 'pack:X' }],
+      pending: [{ ruleId: 'X', reason: 'UNDETERMINED', detail: 'x', fired: true }],
+      exceptions: [{ ruleId: 'X', kind: 'shortCircuit', output: 'value', affected: [] }],
+    }) as unknown as ProofView;
+    const definitions = new Map([['X@1', normalizeRuleDefinition(carrier)]]);
+    const found: string[] = [];
+    carrierRuleFindings(proof, definitions, contextOf(proof), (message) => found.push(message));
+    expect(found).toEqual([]);
+  });
+
+  it('does not let substitution select a target of the exception model', () => {
+    const target = rule('T', {
+      model: '@run-iq/exception',
+      exceptions: [{ kind: 'shortCircuit', output: 'other', value: 1 }],
+    });
+    const substitute = rule('X', {
+      exceptions: [{ kind: 'substitute', targets: { ids: ['T'] }, params: {} }],
+    });
+    const live: Trace = {
+      output: { type: 'number', combine: 'sum', value: 1, contributors: ['T'] },
+      rules: [{ id: 'T' }, { id: 'X' }],
+      steps: [{ ruleId: 'T', contribution: 1 }],
+      pending: [root],
+      exceptions: [{ ruleId: 'T', kind: 'shortCircuit', output: 'other', affected: [] }],
+    };
+    const findings = (trace: Trace, definitions: RuleDefinitionInput[]): string[] => {
+      const proof = traceProof(trace) as unknown as ProofView;
+      const normalized = new Map(
+        definitions.map((item) => [
+          `${item.id}@${item.version ?? 1}`,
+          normalizeRuleDefinition(item),
+        ]),
+      );
+      const found: string[] = [];
+      carrierRuleFindings(proof, normalized, contextOf(proof), (message) => found.push(message));
+      return found;
+    };
+    expect(findings(live, [target, substitute])).toEqual([]);
+
+    const linked: Trace = {
+      output: { type: 'number', combine: 'sum', status: 'undetermined', pending: ['T', 'X'] },
+      rules: [{ id: 'T' }, { id: 'X' }],
+      pending: [
+        {
+          ruleId: 'T',
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          carrier: { ruleId: 'X', version: 1 },
+        },
+        root,
+      ],
+    };
+    expect(findings(linked, [target, substitute])).toContain(
+      'carrier does not select its target: T@1',
+    );
+
+    const inhibit = rule('X', {
+      exceptions: [{ kind: 'inhibit', targets: { ids: ['T'] } }],
+    });
+    expect(findings(live, [target, inhibit])).toContain(
+      'target decided as if its carrier were not pending: T@1',
+    );
+    expect(findings(linked, [target, inhibit])).toEqual([]);
+  });
+
+  it('does not lift a carrier link at /a from a hidden carrier at /b', () => {
+    const carrier = rule('X', {
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 0 }],
+    });
+    const trace: Trace = {
+      output: { type: 'number', combine: 'sum', status: 'undetermined', pending: ['A', 'X'] },
+      rules: [{ id: 'A' }, { id: 'X' }],
+      pending: [
+        {
+          ruleId: 'A',
+          subject: '/a',
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          carrier: { ruleId: 'X', version: 1, subject: '/a' },
+        },
+        {
+          ruleId: 'A',
+          subject: '/c',
+          output: 'value',
+          reason: 'PENDING_CARRIER',
+          detail: 'x',
+          carrier: { ruleId: 'X', version: 1, subject: '/c' },
+        },
+        { ...root, ruleId: 'X', subject: '/b', shortCircuits: ['value'] },
+      ],
+    };
+    const proof = traceProof(trace) as unknown as ProofView;
+    const definitions = new Map(
+      [rule('A'), carrier].map((item) => [
+        `${item.id}@${item.version ?? 1}`,
+        normalizeRuleDefinition(item),
+      ]),
+    );
+    const found: string[] = [];
+    const context = {
+      ...contextOf(proof),
+      hidden: hiddenSections(new Map([['pending', 1]])),
+    };
+    carrierRuleFindings(proof, definitions, context, (message) => found.push(message));
+    expect(found).toEqual([]);
+    expect(unexplained(context.hidden)).toEqual([
+      'carrier does not select its target: A@1 at /a',
+      'carrier does not select its target: A@1 at /c',
+    ]);
   });
 });
 

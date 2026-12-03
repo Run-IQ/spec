@@ -243,10 +243,8 @@ function feedsOf(p: ProofView, listed: ReadonlyMap<string, ProofOutput>, context
       arrayForEach(entry.shortCircuits, (output) => {
         const shortCircuitFeed = route(entry, output, 'pending rule');
         if (shortCircuitFeed === undefined) return;
-        if (entry.output !== output) {
-          arrayPush(shortCircuitFeed.pending, entry.ruleId);
-          arrayPush(shortCircuitFeed.waiting, entry);
-        }
+        arrayPush(shortCircuitFeed.pending, entry.ruleId);
+        arrayPush(shortCircuitFeed.waiting, entry);
         arrayPush(shortCircuitFeed.shortCircuits, entry);
         shortCircuitFeed.tie ||= ties.reaches(entry);
       });

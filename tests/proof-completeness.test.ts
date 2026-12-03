@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { computeRuleChecksum, sealProof, validateProof, verifyProof } from '../src/index.js';
+import {
+  computeRuleChecksum,
+  normalizeRuleDefinition,
+  sealProof,
+  validateProof,
+  verifyProof,
+} from '../src/index.js';
 import type { JsonValue, RuleDefinitionInput, UnsignedProof } from '../src/index.js';
+import { carrierRuleFindings } from '../src/proof/carrier-rules.js';
+import { contextOf } from '../src/proof/consistency.js';
+import type { ProofView } from '../src/proof/types.js';
 import { entries, ruleA, unsaltedSalt } from './proof-cases.js';
 import { outputProof, problems, withEntry, withSection } from './proof-builders.js';
 import { traceProof } from './proof-trace.js';
@@ -246,46 +255,56 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
     expect(withoutDefinitionChecks(given.issues)).toEqual(['unsigned']);
   });
 
-  it('requires pending shortCircuits to match every short-circuit exception', () => {
-    const definition = (exceptions: RuleDefinitionInput['exceptions']): RuleDefinitionInput => ({
-      ...ruleA,
-      id: 'X',
-      model: '@run-iq/exception',
-      exceptions,
-    });
-    const proof = (rule: RuleDefinitionInput, shortCircuits?: string[]) => {
-      const content = traceProof({
-        output: {
+  const definition = (exceptions: RuleDefinitionInput['exceptions']): RuleDefinitionInput => ({
+    ...ruleA,
+    id: 'X',
+    model: '@run-iq/exception',
+    exceptions,
+  });
+  const proof = (rule: RuleDefinitionInput, shortCircuits?: string[], fired = false) => {
+    const normalized = normalizeRuleDefinition(rule);
+    const content = traceProof({
+      output: {
+        type: 'number',
+        combine: 'sum',
+        status: 'undetermined',
+        contributors: [],
+        pending: fired ? [] : ['X'],
+      },
+      outputs: [
+        {
+          name: 'other',
           type: 'number',
           combine: 'sum',
           status: 'undetermined',
           contributors: [],
-          pending: ['X'],
+          pending: fired ? [] : ['X'],
         },
-        outputs: [
-          {
-            name: 'other',
-            type: 'number',
-            combine: 'sum',
-            status: 'undetermined',
-            contributors: [],
-            pending: ['X'],
-          },
-        ],
-        rules: [{ id: 'X', priority: 1 }],
-        pending: [
-          {
+      ],
+      rules: [{ id: 'X', priority: 1 }],
+      pending: [
+        {
+          ruleId: 'X',
+          reason: 'UNDETERMINED',
+          detail: 'carrier pending',
+          fired,
+          ...(shortCircuits === undefined ? {} : { shortCircuits }),
+        },
+      ],
+      exceptions: fired
+        ? (normalized.exceptions ?? []).map((exception) => ({
             ruleId: 'X',
-            reason: 'UNDETERMINED',
-            detail: 'carrier pending',
-            fired: false,
-            ...(shortCircuits === undefined ? {} : { shortCircuits }),
-          },
-        ],
-      });
-      (content.rules as Entry[])[0]!.checksum = computeRuleChecksum(rule);
-      return verifyProof(handSealed(content), { rules: [rule] });
-    };
+            kind: exception.kind,
+            ...(exception.kind === 'shortCircuit' ? { output: exception.output } : {}),
+            affected: [],
+          }))
+        : [],
+    });
+    (content.rules as Entry[])[0]!.checksum = computeRuleChecksum(rule);
+    return verifyProof(handSealed(content), { rules: [rule] });
+  };
+
+  it('requires pending shortCircuits to match every short-circuit exception', () => {
     const value = { kind: 'shortCircuit' as const, output: 'value', value: 1 };
     const other = { kind: 'shortCircuit' as const, output: 'other', value: 2 };
 
@@ -302,6 +321,92 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
     expect(
       withoutDefinitionChecks(proof(definition([value, other]), ['other', 'value']).issues),
     ).toEqual(['unsigned']);
+  });
+
+  it('accepts one shortCircuits name for duplicate short-circuit exceptions', () => {
+    const value = { kind: 'shortCircuit' as const, output: 'value', value: 1 };
+    const other = { kind: 'shortCircuit' as const, output: 'other', value: 2 };
+    expect(
+      withoutDefinitionChecks(proof(definition([value, value, other]), ['other', 'value']).issues),
+    ).toEqual(['unsigned']);
+  });
+
+  it('refuses an extra pending shortCircuits name', () => {
+    const value = { kind: 'shortCircuit' as const, output: 'value', value: 1 };
+    expect(proof(definition([value]), ['value', 'zzz']).issues).toContain(
+      'shortCircuits differ from its definition: X@1',
+    );
+  });
+
+  it('refuses shortCircuits when a carrier defines only an inhibit', () => {
+    const inhibit = { kind: 'inhibit' as const, targets: { ids: ['T'] } };
+    expect(proof(definition([inhibit]), ['value']).issues).toContain(
+      'shortCircuits differ from its definition: X@1',
+    );
+  });
+
+  it('refuses a pending shortCircuits name different from the definition', () => {
+    const value = { kind: 'shortCircuit' as const, output: 'value', value: 1 };
+    expect(proof(definition([value]), ['other']).issues).toContain(
+      'shortCircuits differ from its definition: X@1',
+    );
+  });
+
+  it('accepts a qualified shortCircuits name for a pack carrier', () => {
+    const definition: RuleDefinitionInput = {
+      ...ruleA,
+      id: 'X',
+      ruleSet: 'pack',
+      model: '@run-iq/exception',
+      exceptions: [{ kind: 'shortCircuit', output: 'value', value: 1 }],
+    };
+    const content = traceProof({
+      output: {
+        name: 'pack:value',
+        type: 'number',
+        combine: 'sum',
+        status: 'undetermined',
+        pending: ['pack:X'],
+      },
+      ruleSets: [
+        { kind: 'pack', id: 'pack', version: '1', digest: 'c'.repeat(64) },
+        { kind: 'local' },
+      ],
+      rules: [{ id: 'pack:X', priority: 1 }],
+      pending: [
+        {
+          ruleId: 'pack:X',
+          output: 'pack:value',
+          reason: 'UNDETERMINED',
+          detail: 'carrier pending',
+          fired: false,
+          shortCircuits: ['pack:value'],
+        },
+      ],
+    });
+    (content.rules as Entry[])[0]!.checksum = computeRuleChecksum(definition);
+    expect(
+      withoutDefinitionChecks(verifyProof(handSealed(content), { rules: [definition] }).issues),
+    ).toEqual(['unsigned']);
+  });
+
+  it('does not compare shortCircuits for a fired pending carrier', () => {
+    const value = { kind: 'shortCircuit' as const, output: 'value', value: 1 };
+    const content = traceProof({
+      output: { type: 'number', combine: 'sum', status: 'undetermined' },
+      rules: [{ id: 'X', priority: 1 }],
+      pending: [{ ruleId: 'X', reason: 'UNDETERMINED', detail: 'x', fired: true }],
+      exceptions: [{ ruleId: 'X', kind: 'shortCircuit', output: 'value', affected: [] }],
+    });
+    const normalized = new Map([['X@1', normalizeRuleDefinition(definition([value]))]]);
+    const found: string[] = [];
+    carrierRuleFindings(
+      content as unknown as ProofView,
+      normalized,
+      contextOf(content as unknown as ProofView),
+      (message) => found.push(message),
+    );
+    expect(found).toEqual([]);
   });
 
   it('accepts an omitted or output-independent shortCircuits list, but cites unknown outputs', () => {
