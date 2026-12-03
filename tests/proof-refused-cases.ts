@@ -108,13 +108,13 @@ export const REFUSED_SECTION_PROOFS: [string, unknown, string, string][] = [
   ],
   [
     'a selection without rule',
-    entryWith('outputs', 3, { selected: { subject: '/a/@1' } }),
+    entryWith('outputs', 3, { selected: { subject: '/a/@1', version: 1 } }),
     'outputs[3].selected.ruleId',
     'outputs[3].selected.ruleId is required',
   ],
   [
     'a selection whose subject is not one',
-    entryWith('outputs', 3, { selected: { ruleId: 'vat:R2', subject: 'a' } }),
+    entryWith('outputs', 3, { selected: { ruleId: 'vat:R2', version: 1, subject: 'a' } }),
     'outputs[3].selected.subject',
     'outputs[3].selected.subject must be a subject: a JSON pointer whose ! segments are ' +
       '!group=<value> or !segment=<from>..<until>',
@@ -247,7 +247,7 @@ export const REFUSED_SECTION_PROOFS: [string, unknown, string, string][] = [
     'affected as rule ids',
     entryWith('exceptions', 0, { affected: ['r2'] }),
     'exceptions[0].affected[0]',
-    'exceptions[0].affected[0] must be an object { ruleId, subject? }',
+    'exceptions[0].affected[0] must be an object { ruleId, version, subject? }',
   ],
   [
     'a fact read under half an assertion',

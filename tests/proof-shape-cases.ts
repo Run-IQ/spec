@@ -92,7 +92,7 @@ export const VALID_PROOFS: [string, unknown][] = [
     entryWith('outputs', 3, {
       value: undefined,
       bounds: { min: 'low', max: 'high' },
-      selected: { ruleId: 'vat:R2', subject: '/a/@1' },
+      selected: { ruleId: 'vat:R2', version: 2, subject: '/a/@1' },
     }),
   ],
   ['a contribution that is an object', entryWith('applied', 1, { contribution: {} })],
@@ -105,7 +105,7 @@ export const VALID_PROOFS: [string, unknown][] = [
         subject: '/a/@1',
         kind,
         ...(kind === 'shortCircuit' ? { output: 'value' } : {}),
-        affected: [{ ruleId: 'r2', subject: '/a/@1' }],
+        affected: [{ ruleId: 'r2', version: 2, subject: '/a/@1' }],
         status: 'provisional',
         stratum: 0,
         salt,

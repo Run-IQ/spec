@@ -510,9 +510,9 @@ const LIFT_CASES: {
         output: { type: 'number', combine: 'sum', value: 0 },
         rules: [{ id: 'A' }, { id: 'X' }],
         skipped: [{ ruleId: 'A', output: 'value', reason: 'CONDITION_FALSE' }],
-        exceptions: [{ ruleId: 'X', kind: 'inhibit', affected: [{ ruleId: 'A' }] }],
+        exceptions: [{ ruleId: 'X', kind: 'inhibit', affected: [{ ruleId: 'A', version: 1 }] }],
       }),
-    message: 'affected rule not inhibited by X@1: A',
+    message: 'affected rule not inhibited by X@1: A@1',
     lifting: 'pending',
     unrelated: 'factsRead',
   },
@@ -634,6 +634,63 @@ describe('each lift, both ways (review of 9K1, I3)', () => {
       expect(lifted.lifted?.map((lift) => lift.check)).toContain(check);
     });
   }
+
+  it('lifts an affected citation with its version', () => {
+    const content = traceProof({
+      output: { type: 'number', combine: 'sum', value: 0 },
+      rules: [{ id: 'A', version: 1 }, { id: 'A', version: 2 }, { id: 'X' }],
+      skipped: [{ ruleId: 'A', version: 1, output: 'value', reason: 'CONDITION_FALSE' }],
+      exceptions: [
+        {
+          ruleId: 'X',
+          kind: 'inhibit',
+          affected: [{ ruleId: 'A', version: 1 }],
+        },
+      ],
+    });
+    const message = 'affected rule not inhibited by X@1: A@1';
+    expect(verifyProof(handSealed(content)).issues).toContain(message);
+    const lifted = verifyProof(forged(content, 'pending'));
+    expect(lifted.issues).not.toContain(message);
+    expect(lifted.lifted?.map((lift) => lift.check)).toContain('rules an exception affected');
+  });
+
+  it.each(['selected', 'affected'] as const)(
+    'counts two missing %s versions separately when only one rule is redacted',
+    (kind) => {
+      const content = traceProof({
+        output:
+          kind === 'selected'
+            ? {
+                type: 'number',
+                combine: 'max',
+                value: 1,
+                contributors: ['A'],
+                selected: { ruleId: 'A', version: 1 },
+              }
+            : { type: 'number', combine: 'sum', value: 0 },
+        rules: [{ id: 'A', version: 3 }, { id: 'X' }],
+        steps: kind === 'selected' ? [{ ruleId: 'A', version: 1, contribution: 1 }] : [],
+        exceptions: [
+          {
+            ruleId: 'X',
+            kind: 'inhibit',
+            affected:
+              kind === 'affected'
+                ? [
+                    { ruleId: 'A', version: 1 },
+                    { ruleId: 'A', version: 2 },
+                  ]
+                : [{ ruleId: 'A', version: 2 }],
+          },
+        ],
+      });
+      const result = verifyProof(forged(content, 'rules'));
+      expect(result.issues).toContain('cited rule not listed: A@1');
+      expect(result.issues).toContain('cited rule not listed: A@2');
+      expect(result.lifted?.map((lift) => lift.check)).not.toContain('cited rules listed');
+    },
+  );
 
   it('a section a check reads, redacted, names the check only when it found a problem', () => {
     // A marker in exceptions of a proof the exceptions explain nothing in: nothing is lifted.

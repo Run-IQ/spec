@@ -416,7 +416,7 @@ describe('each site computed from the ties, in its sections (round 5, mutants)',
     trace.skipped = trace.skipped!.filter((skip) => skip.ruleId !== 'A');
     liftedBy(
       traceProof(trace),
-      'affected rule not short-circuited by X@1: A',
+      'affected rule not short-circuited by X@1: A@1',
       'rules an exception affected',
       ['rules'],
     );

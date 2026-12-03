@@ -468,10 +468,13 @@
     "selection": {
       "description": "The contribution a max, min or highestPriority output took its value from (D-27).",
       "type": "object",
-      "required": ["ruleId"],
+      "required": ["ruleId", "version"],
       "properties": {
         "ruleId": {
           "$ref": "#/$defs/ruleRef"
+        },
+        "version": {
+          "$ref": "#/$defs/positiveInteger"
         },
         "subject": {
           "$ref": "#/$defs/subject"
@@ -1288,10 +1291,13 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["ruleId"],
+            "required": ["ruleId", "version"],
             "properties": {
               "ruleId": {
                 "$ref": "#/$defs/ruleRef"
+              },
+              "version": {
+                "$ref": "#/$defs/positiveInteger"
               },
               "subject": {
                 "$ref": "#/$defs/subject"

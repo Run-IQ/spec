@@ -177,8 +177,8 @@ const BOUNDS: Shape = {
 };
 
 const SELECTION: Shape = {
-  summary: '{ ruleId, subject? }',
-  fields: { ruleId: citedRule, subject },
+  summary: '{ ruleId, version, subject? }',
+  fields: { ruleId: citedRule, version, subject },
   optional: ['subject'],
 };
 
@@ -406,8 +406,8 @@ const PENDING: Shape = {
 };
 
 const AFFECTED: Shape = {
-  summary: '{ ruleId, subject? }',
-  fields: { ruleId: citedRule, subject },
+  summary: '{ ruleId, version, subject? }',
+  fields: { ruleId: citedRule, version, subject },
   optional: ['subject'],
 };
 

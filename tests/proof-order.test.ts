@@ -66,10 +66,10 @@ describe('the contribution order is normative (D-5): one decision, one proof', (
       type: 'number',
       combine: 'max',
       value: 2,
-      selected: { ruleId: 'r0' },
+      selected: { ruleId: 'r0', version: 1 },
     };
     expect(found(output, [2, 2])).toEqual([]);
-    expect(found({ ...output, selected: { ruleId: 'r1' } }, [2, 2])).toEqual([
+    expect(found({ ...output, selected: { ruleId: 'r1', version: 1 } }, [2, 2])).toEqual([
       'selected does not match the value: value',
     ]);
   });

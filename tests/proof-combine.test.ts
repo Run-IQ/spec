@@ -6,6 +6,9 @@ import { unsaltedSalt } from './proof-cases.js';
 import { unsalted } from './proof-cases.js';
 import { handSealed } from './helpers.js';
 import { withoutUnchecked } from './notices.js';
+import { traceProof } from './proof-trace.js';
+import type { Trace } from './proof-trace.js';
+import { problems as traceProblems } from './proof-builders.js';
 
 type Entry = Record<string, unknown>;
 
@@ -42,6 +45,10 @@ function proofOf({ output, contributions = [], shortCircuit = false }: Case): En
   };
   const salted = (section: string, list: Entry[]): Entry[] =>
     list.map((entry, i) => ({ ...entry, salt: unsaltedSalt(section, i) }));
+  const normalizedOutput =
+    output.selected === undefined
+      ? output
+      : { ...output, selected: { version: 1, ...output.selected } };
   return {
     format: 'run-iq.proof/1',
     requestId: 'req-1',
@@ -64,7 +71,7 @@ function proofOf({ output, contributions = [], shortCircuit = false }: Case): En
       })),
     ),
     outputs: salted('outputs', [
-      { name: 'value', status: 'determined', contributors: ids, pending: [], ...output },
+      { name: 'value', status: 'determined', contributors: ids, pending: [], ...normalizedOutput },
     ]),
     items: [],
     applied: salted('applied', sorted.map(step)),
@@ -119,6 +126,124 @@ const CONTRIBUTION_OFF = 'contribution does not match its output declaration: va
 const SELECTED_OFF = 'selected does not match the value: value';
 
 describe('the review cases of 9I: a value that does not follow from its contributions', () => {
+  it('selected names the version that supplied an extreme value', () => {
+    const trace: Trace = {
+      output: {
+        type: 'number',
+        combine: 'max',
+        value: 2,
+        contributors: ['R'],
+        selected: { ruleId: 'R', version: 1 },
+      },
+      rules: [
+        { id: 'R', version: 1 },
+        { id: 'R', version: 2 },
+      ],
+      steps: [
+        { ruleId: 'R', version: 1, contribution: 1 },
+        { ruleId: 'R', version: 2, contribution: 2 },
+      ],
+    };
+    expect(traceProblems(traceProof(trace))).toEqual([SELECTED_OFF]);
+  });
+
+  it.each(['min', 'highestPriority'] as const)('%s names the selected version', (combine) => {
+    const trace: Trace = {
+      output: {
+        type: 'number',
+        combine,
+        value: 2,
+        contributors: ['R'],
+        selected: { ruleId: 'R', version: 2 },
+      },
+      rules: [
+        { id: 'R', version: 1, priority: combine === 'highestPriority' ? 1 : 0 },
+        { id: 'R', version: 2, priority: combine === 'highestPriority' ? 2 : 0 },
+      ],
+      steps: [
+        { ruleId: 'R', version: 1, contribution: combine === 'min' ? 3 : 2 },
+        { ruleId: 'R', version: 2, contribution: 2 },
+      ],
+    };
+    expect(traceProblems(traceProof(trace))).toEqual([]);
+    expect(
+      traceProblems(
+        traceProof({
+          ...trace,
+          output: { ...trace.output, selected: { ruleId: 'R', version: 1 } },
+        }),
+      ),
+    ).toEqual([SELECTED_OFF]);
+  });
+
+  it('equal extreme values select the first version in contribution order', () => {
+    const trace: Trace = {
+      output: {
+        type: 'number',
+        combine: 'max',
+        value: 2,
+        contributors: ['R'],
+        selected: { ruleId: 'R', version: 1 },
+      },
+      rules: [
+        { id: 'R', version: 1 },
+        { id: 'R', version: 2 },
+      ],
+      steps: [
+        { ruleId: 'R', version: 1, contribution: 2 },
+        { ruleId: 'R', version: 2, contribution: 2 },
+      ],
+    };
+    expect(traceProblems(traceProof(trace))).toEqual([]);
+    expect(
+      traceProblems(
+        traceProof({
+          ...trace,
+          output: { ...trace.output, selected: { ruleId: 'R', version: 2 } },
+        }),
+      ),
+    ).toEqual([SELECTED_OFF]);
+  });
+
+  it('selects the exact version for an item too', () => {
+    const trace: Trace = {
+      output: { name: 'value', type: 'number', combine: 'min', per: '/e' },
+      rules: [
+        { id: 'R', version: 1 },
+        { id: 'R', version: 2 },
+      ],
+      steps: [
+        { ruleId: 'R', version: 1, subject: '/e/@1', contribution: 2 },
+        { ruleId: 'R', version: 2, subject: '/e/@1', contribution: 3 },
+      ],
+      items: [
+        {
+          output: 'value',
+          subject: '/e/@1',
+          status: 'determined',
+          value: 2,
+          contributors: ['R'],
+          pending: [],
+          selected: { ruleId: 'R', version: 1, subject: '/e/@1' },
+        },
+      ],
+    };
+    expect(traceProblems(traceProof(trace))).toEqual([]);
+    expect(
+      traceProblems(
+        traceProof({
+          ...trace,
+          items: [
+            {
+              ...trace.items![0],
+              selected: { ruleId: 'R', version: 2, subject: '/e/@1' },
+            },
+          ],
+        }),
+      ),
+    ).toContain('selected does not match the value: value at /e/@1');
+  });
+
   it('a count of 5 with a single true contribution', () => {
     const output = { type: 'number', combine: 'count', value: 5 };
     expect(problems({ output, contributions: [true] })).toEqual([NOT_FOLLOWING]);
@@ -126,7 +251,12 @@ describe('the review cases of 9I: a value that does not follow from its contribu
   });
 
   it('a max of 99 with contributions 1 and 2', () => {
-    const output = { type: 'number', combine: 'max', value: 99, selected: { ruleId: 'r1' } };
+    const output = {
+      type: 'number',
+      combine: 'max',
+      value: 99,
+      selected: { ruleId: 'r1', version: 1 },
+    };
     expect(problems({ output, contributions: [1, 2] })).toEqual([NOT_FOLLOWING]);
     expect(problems({ output: { ...output, value: 2 }, contributions: [1, 2] })).toEqual([]);
   });
@@ -366,7 +496,7 @@ describe('each strategy, its value computed from its contributions', () => {
   it('refuses a value on an empty max: no rule reached it', () => {
     const output = { type: 'number', combine: 'max', value: 1, selected: { ruleId: 'r0' } };
     expect(problems({ output })).toEqual([
-      'cited rule not listed: r0',
+      'cited rule not listed: r0@1',
       SELECTED_OFF,
       NOT_FOLLOWING,
     ]);

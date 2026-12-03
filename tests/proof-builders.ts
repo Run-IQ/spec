@@ -82,6 +82,12 @@ export function outputProof(
   if (last !== undefined && unrounded !== undefined) last.unrounded = unrounded;
   const selecting = ['max', 'min', 'highestPriority'].includes(output.combine);
   const selects = selecting && output.value !== undefined && contributions.length > 0;
+  const selected =
+    output.selected === undefined
+      ? selects
+        ? { ruleId: 'r0', version: 1 }
+        : undefined
+      : output.selected;
   return {
     format: PROOF_FORMAT,
     requestId: 'req-1',
@@ -104,8 +110,8 @@ export function outputProof(
         contributors: ids,
         pending: [],
         salt: unsaltedSalt('outputs', 0),
-        ...(selects ? { selected: { ruleId: 'r0' } } : {}),
         ...output,
+        ...(selected === undefined ? {} : { selected }),
       },
     ],
     items: [],
@@ -204,7 +210,7 @@ export function wideProof(n: number, type: 'number' | 'decimal'): ProofView {
       ruleId: 'x',
       version: 1,
       kind: 'inhibit',
-      affected: indices.map((i) => ({ ruleId: `s${pad(i)}` })),
+      affected: indices.map((i) => ({ ruleId: `s${pad(i)}`, version: 1 })),
       status: 'determined',
       stratum: 0,
       salt,

@@ -135,12 +135,12 @@ describe('verifyProof: invalid, with a readable issue', () => {
           ruleId: 'r1',
           version: 1,
           kind: 'inhibit',
-          affected: [{ ruleId: 'r8' }],
+          affected: [{ ruleId: 'r8', version: 1 }],
           status: 'determined',
           stratum: 0,
           salt,
         }),
-      ['cited rule not listed: r8', 'affected rule not inhibited by r1@1: r8'],
+      ['cited rule not listed: r8@1', 'affected rule not inhibited by r1@1: r8@1'],
     ],
   ])('a rule id in %s that rules does not list', (_name, cite, issues) => {
     const content = unsigned();

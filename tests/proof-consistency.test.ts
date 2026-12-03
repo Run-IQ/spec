@@ -67,13 +67,17 @@ describe('outputs: a list sorted by name, one entry per name', () => {
   });
 
   it('refuses a selection outside max, min and highestPriority', () => {
-    expect(problems(withEntry('outputs', 2, { selected: { ruleId: 'r1' } }))).toEqual([
+    expect(problems(withEntry('outputs', 2, { selected: { ruleId: 'r1', version: 1 } }))).toEqual([
       'selected on a sum output: value',
     ]);
   });
 
   it('refuses a value, bounds or a selection on a per output', () => {
-    for (const patch of [{ value: '1' }, { bounds: { min: '1' } }, { selected: { ruleId: 'k' } }]) {
+    for (const patch of [
+      { value: '1' },
+      { bounds: { min: '1' } },
+      { selected: { ruleId: 'k', version: 1 } },
+    ]) {
       expect(problems(withEntry('outputs', 0, patch))).toEqual([
         'per output carries a value: kids',
       ]);
@@ -337,15 +341,25 @@ describe('orders and identities (D-16, pre-flight I4)', () => {
   });
 
   it('affected sorted by (rule, subject), unique', () => {
-    const affected = [{ ruleId: 'r2', subject: '/a/@1' }, { ruleId: 'r2' }];
+    const affected = [
+      { ruleId: 'r2', version: 2, subject: '/a/@1' },
+      { ruleId: 'r2', version: 2 },
+    ];
     expect(problems(withEntry('exceptions', 0, { affected }))).toEqual([
       'exceptions[0].affected not sorted at 1',
       // r2 is excluded as a whole: no instance at /a/@1 was inhibited.
-      'affected rule not inhibited by x@1: r2 at /a/@1',
+      'affected rule not inhibited by x@1: r2@2 at /a/@1',
     ]);
     expect(
-      problems(withEntry('exceptions', 0, { affected: [{ ruleId: 'r2' }, { ruleId: 'r2' }] })),
-    ).toEqual(['exceptions[0].affected repeats r2']);
+      problems(
+        withEntry('exceptions', 0, {
+          affected: [
+            { ruleId: 'r2', version: 2 },
+            { ruleId: 'r2', version: 2 },
+          ],
+        }),
+      ),
+    ).toEqual(['exceptions[0].affected repeats r2@2']);
   });
 });
 
@@ -453,8 +467,8 @@ describe('qualified citations (D-37)', () => {
       () => withEntry('outputs', 1, { contributors: ['R1', 'social:R1', 'vat:R1'] }),
     ],
     ['pending', () => withEntry('items', 1, { pending: ['k', 'vat:R9'] })],
-    ['selected', () => withEntry('outputs', 3, { selected: { ruleId: 'social:R2' } })],
-    ['affected', () => withEntry('exceptions', 0, { affected: [{ ruleId: 'R2' }] })],
+    ['selected', () => withEntry('outputs', 3, { selected: { ruleId: 'social:R2', version: 1 } })],
+    ['affected', () => withEntry('exceptions', 0, { affected: [{ ruleId: 'R2', version: 1 }] })],
   ])('an unlisted rule in %s', (_label, content) => {
     const found = problems(content());
     const [first] = found;

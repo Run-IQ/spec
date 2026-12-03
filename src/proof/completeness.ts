@@ -114,7 +114,10 @@ function outranksPending(target: Target, feed: Feed, standings: Standings): bool
   if (selected === undefined) return false;
   const winner = arrayFind(
     feed.steps,
-    (step) => step.ruleId === selected.ruleId && step.subject === selected.subject,
+    (step) =>
+      step.ruleId === selected.ruleId &&
+      step.version === selected.version &&
+      step.subject === selected.subject,
   );
   const top = winner === undefined ? undefined : mapGet(standings, ruleKey(winner));
   if (top === undefined) return false;

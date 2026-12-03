@@ -6,6 +6,8 @@ import { traceProof } from './proof-trace.js';
 import { handSealed } from './helpers.js';
 import type { RuleDefinitionInput } from '../src/index.js';
 import type { Trace } from './proof-trace.js';
+import { standingsOf } from '../src/proof/precedence.js';
+import { Scope, tiesOf } from '../src/proof/ties.js';
 
 describe('a substitution produced every later decision of its rules (D-8, D-22)', () => {
   const substitution = (status = 'determined') => ({
@@ -53,7 +55,12 @@ describe('a substitution produced every later decision of its rules (D-8, D-22)'
       rules: [{ id: 'R' }, { id: 'R', version: 2 }, { id: 'X' }],
       steps: [{ ruleId: 'R', version: 2, contribution: 1, status: 'provisional' }],
       skipped: [{ ruleId: 'R', output: 'value', reason: 'INACTIVE_DATE' }],
-      exceptions: [substitution('provisional')],
+      exceptions: [
+        {
+          ...substitution('provisional'),
+          affected: [{ ruleId: 'R', version: 2 }],
+        },
+      ],
       provisional: true,
     };
     trace.output = { ...trace.output, status: 'provisional' };
@@ -93,6 +100,53 @@ describe('a substitution produced every later decision of its rules (D-8, D-22)'
       expect(problems(traceProof(alone))).toEqual([]);
     }
   });
+});
+
+describe('exception precedence ties keep rule versions distinct (X2)', () => {
+  const proof = (firedVersion: number, affectedVersion: number) =>
+    traceProof({
+      output: { type: 'number', combine: 'sum', value: 1, contributors: ['R'] },
+      rules: [
+        { id: 'C', priority: 1 },
+        { id: 'R', version: 1, priority: 5 },
+        { id: 'R', version: 2, priority: 5 },
+        { id: 'Q' },
+      ],
+      steps: [{ ruleId: 'R', version: firedVersion, contribution: 1 }],
+      skipped: [
+        { ruleId: 'C', reason: 'RULE_CONFLICT', status: 'conflict' },
+        { ruleId: 'Q', output: 'value', reason: 'INHIBITED' },
+      ],
+      exceptions: [
+        { ruleId: 'R', version: firedVersion, kind: 'inhibit', affected: [{ ruleId: 'Q' }] },
+        {
+          ruleId: 'C',
+          kind: 'inhibit',
+          affected: [{ ruleId: 'R', version: affectedVersion }],
+          status: 'conflict',
+        },
+      ],
+    });
+
+  it.each([
+    [1, 1, true],
+    [2, 2, true],
+    [1, 2, false],
+    [2, 1, false],
+  ])('marks only the same version as an R15 tie', (fired, affected, discarded) => {
+    const p = proof(fired, affected);
+    const ties = tiesOf(p as never, standingsOf(p as never));
+    expect(ties.discarded.has(1)).toBe(discarded);
+  });
+});
+
+it('keeps an explicit unversioned carrier scope separate from versioned rules', () => {
+  const scope = new Scope();
+  scope.mark({ ruleId: 'R' });
+  scope.mark({ ruleId: 'R', version: 1 });
+  expect(scope.covers({ ruleId: 'R' })).toBe(true);
+  expect(scope.covers({ ruleId: 'R', version: 1 })).toBe(true);
+  expect(scope.covers({ ruleId: 'R', version: 2 })).toBe(false);
 });
 
 describe('a carrier excluded after it fired keeps its exceptions (core ExceptionResult)', () => {
@@ -332,7 +386,7 @@ describe('a conflict on an output from a tie the proof shows (D-7)', () => {
     expect(problems(traceProof(discarded('conflict', [{ ruleId: 'T' }])))).toEqual([
       STRONGER,
       'inhibited rule applied: T@1',
-      'affected rule not inhibited by C@1: T',
+      'affected rule not inhibited by C@1: T@1',
     ]);
     const trace = discarded('conflict');
     trace.exceptions = (trace.exceptions ?? []).map((e) =>

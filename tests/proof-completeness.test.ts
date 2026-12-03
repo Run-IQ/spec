@@ -8,6 +8,7 @@ import {
 } from '../src/index.js';
 import type { JsonValue, RuleDefinitionInput, UnsignedProof } from '../src/index.js';
 import { carrierRuleFindings } from '../src/proof/carrier-rules.js';
+import { completenessProblems } from '../src/proof/completeness.js';
 import { contextOf } from '../src/proof/consistency.js';
 import type { ProofView } from '../src/proof/types.js';
 import { entries, ruleA, unsaltedSalt } from './proof-cases.js';
@@ -53,6 +54,56 @@ function withPending(
 }
 
 describe('completeness (D-7, table of 9M2): a pending rule makes its output undetermined', () => {
+  it('matches a highestPriority winner by id and version', () => {
+    const step = (version: number) => ({
+      ruleId: 'R',
+      version,
+      model: 'M',
+      output: 'value',
+      contribution: 1,
+      status: 'determined' as const,
+      stratum: 0,
+      salt: 'a'.repeat(32),
+    });
+    const pending = {
+      ruleId: 'P',
+      version: 1,
+      output: 'value',
+      reason: 'UNDETERMINED',
+      detail: 'missing /x',
+      missing: ['/x'],
+      stratum: 0,
+      salt: 'b'.repeat(32),
+    };
+    const target = {
+      cite: () => 'value',
+      declaration: { type: 'number' as const, combine: 'highestPriority' as const },
+      status: 'determined' as const,
+      value: 1,
+      contributors: ['R'],
+      selected: { ruleId: 'R', version: 1 },
+      steps: [step(2), step(1)],
+      whole: true,
+      place: { output: 'value' },
+    };
+    const feed = {
+      steps: target.steps,
+      pending: ['P'],
+      waiting: [pending],
+      shortCircuits: [],
+      candidates: -1,
+      tie: false,
+    };
+    const standings = new Map([
+      ['R@1', { precedence: 0, priority: 1, ruleSet: 'local', id: 'R', version: 1 }],
+      ['R@2', { precedence: 0, priority: 3, ruleSet: 'local', id: 'R', version: 2 }],
+      ['P@1', { precedence: 0, priority: 2, ruleSet: 'local', id: 'P', version: 1 }],
+    ]);
+    expect(completenessProblems(target, feed, standings)).toEqual([
+      'settled output with pending rules: value',
+    ]);
+  });
+
   it('a pending short circuit is an undetermined cause without an output member', () => {
     const content = withPending({ type: 'number', combine: 'sum', status: 'undetermined' }, [1]);
     content.pending = [
@@ -79,7 +130,7 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
           combine,
           value,
           contributors: ['r0'],
-          ...(combine === 'highestPriority' ? { selected: { ruleId: 'r0' } } : {}),
+          ...(combine === 'highestPriority' ? { selected: { ruleId: 'r0', version: 1 } } : {}),
         } as OutputPart,
         contributions,
         combine === 'highestPriority' ? 5 : 0,
@@ -663,7 +714,7 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
       type: 'number',
       combine: 'highestPriority',
       value: 1,
-      selected: { ruleId: 'r0' },
+      selected: { ruleId: 'r0', version: 1 },
     };
     // The priorities are in the proof: sealProof and verifyProof decide without the rules.
     expect(problems(withPending(highest, [1], 5000, 1000))).toEqual([]);
@@ -694,7 +745,7 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
       type: 'number',
       combine: 'highestPriority',
       value: 1,
-      selected: { ruleId: 'r0' },
+      selected: { ruleId: 'r0', version: 1 },
     };
     const content = withPending(highest, [1], 5000, 1000);
     const proofWith = (rules: RuleDefinitionInput[]) => {
@@ -743,7 +794,7 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
       combine: 'highestPriority',
       value: 2,
       contributors: ['r0'],
-      selected: { ruleId: 'r0' },
+      selected: { ruleId: 'r0', version: 1 },
     };
     const content = outputProof(highest, [2, 2]);
     content.rules[0]!.priority = 7;
@@ -751,7 +802,7 @@ describe('completeness (D-7, table of 9M2): a pending rule makes its output unde
     // The tree digest of the content (D-16), by an independent Python implementation of JCS
     // and of the proof tree (refrozen in Task 9K1, from the sha256 of the canonical text; again
     // in its review, the header committing to the counts of the sections).
-    const FROZEN = '02a1cd05df7d9be2535e282ba7332cc7f46b600b6555b796286e281fb39fa049';
+    const FROZEN = 'f9654e54d8e168d4f85ff0f4649097cc66295b78b375191ce8b699f32ccb0fa9';
     expect(sealProof(unsalted(content)).digest).toBe(FROZEN);
     content.rules[1]!.priority = -4;
     expect(sealProof(unsalted(content)).digest).not.toBe(FROZEN);
@@ -801,7 +852,7 @@ describe('exceptions (D-7): the decisions they affect are at least as strong', (
     expect(problems(at('/e/@1'))).toEqual([]);
     expect(problems(at('/e'))).toEqual([]);
     expect(problems(at('/e/@2'))).toEqual([
-      'affected rule not inhibited by X@1: A at /e/@2',
+      'affected rule not inhibited by X@1: A@1 at /e/@2',
       'inhibited without an exception: A@1 at /e/@1',
     ]);
     expect(problems(at('/e', 'determined'))).toEqual([
